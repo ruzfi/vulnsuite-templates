@@ -84,7 +84,7 @@ daemon's machine offers (vulnsuite v0.4.0+).
 `verification: unverified` in `metadata` rather than a tag: `validate` warns,
 `list -unverified` lists it, and someone with a suitable host turns it into
 evidence with `vulnsuite stamp -t <id>` (writes `metadata.verified_on`; never
-write that by hand). vulnsuite v0.5.0+.
+write that by hand; a second host's stamp adds a run, one per host). vulnsuite v0.5.0+.
 
 
 Pick the cheapest mechanism that reproduces the flaw. This decides `base.kind`

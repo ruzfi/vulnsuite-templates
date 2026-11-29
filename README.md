@@ -13,7 +13,7 @@ vulnsuite build -t web-servers -j 4
 vulnsuite run -t apache-httpd-2.4.49-cve-2021-41773 -expose host
 ```
 
-Targets the **vulnsuite v0.5.0** contract: `schemas/contract.schema.json` is
+Targets the **vulnsuite v0.7.0** contract: `schemas/contract.schema.json` is
 mirrored from that release and the rules below are its validator's. See
 [Contract rules](#contract-rules-vulnsuite-v040) for what changed.
 
@@ -31,7 +31,7 @@ mirrored from that release and the rules below are its validator's. See
   src/               build context that builds the genuine upstream software
   build/             build context for a minimal harness app on a real stack
 suites/<name>.txt    named, shareable selector lists (vulnsuite `-t suite:<name>`)
-schemas/contract.schema.json   the contract schema (mirrored from vulnsuite v0.5.0)
+schemas/contract.schema.json   the contract schema (mirrored from vulnsuite v0.7.0)
 schemas/suite-format.md        the suite file format
 data/cisa-kev.txt    CISA KEV CVE-id snapshot (CI-maintained; feeds the KEV column)
 CATALOG.md           generated index of every target (never hand-edited)
@@ -318,6 +318,28 @@ when all verify ok, writes `metadata.verified_on` (date, vulnsuite version,
 host, the CPU flags checked) and sets `verification: verified`. The race
 `sequence` probes are also more robust in v0.5.0, and `validate` warns on an
 `expect_sanitizer` between `freeze` and `resume` (`sanitizer-while-frozen`).
+
+vulnsuite v0.6.0 keeps **one `verified_on` run per host** and image platform:
+`stamp` on a second host turns the mapping into a list of runs (v0.5.0 reads
+only the mapping), and the catalog's Verified column shows the latest date.
+v0.7.0 tightens the contract again:
+
+- **An inline digest must be whole** — `image@sha256:<64 hex>` on a base,
+  state or sidecar image; one that differs from the `digest` field is
+  `digest-conflict`. A state `digest` needs a state `image`.
+- **An overlay `dest` on an `image` base is absolute** (schema-checked now).
+- **Sidecar names** match `^[A-Za-z0-9][A-Za-z0-9_.-]*$` and **sidecar
+  `environment` names** follow the same rule as the target's; environment
+  values may contain newlines.
+- **A healthcheck is `http` or `tcp`, not both**, and every `timeout` is
+  greater than 0 and at most `24h`. A `net` step's `read` is 1-65536 (write
+  `no_read: true` instead of `read: 0`).
+- **A `variant` needs a `group`**; map keys must be strings, YAML tags are
+  limited to the core ones, and a merge-key (`<<`) override must come after
+  the `<<`.
+- **Probes changed behaviour**: `closed: true` passes only on a refused
+  connection (a timeout proves nothing), and in `-expose host` a network probe
+  on an unpublished port is skipped rather than failed.
 
 vulnsuite v0.3.0 also changed how a target is **run**: each state now gets its
 **own sidecars** on a private network, so a sidecar is reachable by its name
