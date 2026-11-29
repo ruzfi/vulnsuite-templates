@@ -68,7 +68,8 @@ follows `<product>[-<version>][-<component>]-cve-<YYYY>-<NNNNN>[-<slug>]`.
       `list -unverified` finds it. Whoever has a suitable host runs
       `vulnsuite stamp -t <id>`, which writes `metadata.verified_on` only when
       every state verifies ok; commit that with the run's output in the PR.
-      Don't write `verified_on` by hand (v0.5.0).
+      Don't write `verified_on` by hand (v0.5.0). A stamp from a second host
+      adds a run to a list (one per host and platform, v0.6.0).
 - [ ] A race-condition target verifies with a **`sequence`** probe, and its
       patched sequence carries a positive control (`expect_log`) so a clean
       result is not just a race that was never reached

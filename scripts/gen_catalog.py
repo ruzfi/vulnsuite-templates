@@ -71,11 +71,16 @@ def row(path: Path, kev: set[str]) -> tuple[tuple, str]:
     detection = meta.get("detection", "unset")
     # Verified mirrors `vulnsuite list`: "no" for verification: unverified,
     # else the date of the last `vulnsuite stamp` run, or "yes" with none.
-    verified_on = meta.get("verified_on") or {}
+    # verified_on is a mapping for one run, or a list of runs (one per host
+    # and platform, vulnsuite v0.6.0+); the latest date wins, as in list.
+    verified_on = meta.get("verified_on") or []
+    if isinstance(verified_on, dict):
+        verified_on = [verified_on]
+    dates = [str(r["date"]) for r in verified_on if isinstance(r, dict) and r.get("date")]
     if meta.get("verification") == "unverified":
         verified = "**no**"
-    elif verified_on.get("date"):
-        verified = str(verified_on["date"])
+    elif dates:
+        verified = max(dates)
     else:
         verified = "yes"
     updated = meta.get("updated") or meta.get("added", "—")
