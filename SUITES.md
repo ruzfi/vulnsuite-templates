@@ -19,7 +19,7 @@ misconfig-sweep — every misconfiguration-class target in the corpus. A single 
 
 Selectors: `-class misconfig`
 
-Members: **7** default, **7** with `-variants`.
+Members: **8** default, **8** with `-variants`.
 
 | Target | Category | Via | Default |
 | --- | --- | --- | --- |
@@ -29,6 +29,7 @@ Members: **7** default, **7** with `-variants`.
 | `langflow-1.6.9-cve-2025-34291` | web-apps | -class misconfig | ✓ |
 | `nodejs-inspector-exposure` | web-apps | -class misconfig | ✓ |
 | `spring-boot-jolokia-exposure` | web-apps | -class misconfig | ✓ |
+| `wp-yoast-seo-author-sitemap-user-enumeration` | web-apps | -class misconfig | ✓ |
 | `apache-mod-status-exposure` | web-servers | -class misconfig | ✓ |
 
 ## `nginx2root`
@@ -58,7 +59,7 @@ nightly — broad nightly coverage set. Both shipped variant families plus every
 
 Selectors: `php2shell`, `sshole`, `-class misconfig`, `-class exposure`
 
-Members: **14** default, **24** with `-variants`.
+Members: **15** default, **25** with `-variants`.
 
 | Target | Category | Via | Default |
 | --- | --- | --- | --- |
@@ -80,6 +81,7 @@ Members: **14** default, **24** with `-variants`.
 | `langflow-1.6.9-cve-2025-34291` | web-apps | -class misconfig | ✓ |
 | `nodejs-inspector-exposure` | web-apps | -class misconfig | ✓ |
 | `spring-boot-jolokia-exposure` | web-apps | -class misconfig | ✓ |
+| `wp-yoast-seo-author-sitemap-user-enumeration` | web-apps | -class misconfig | ✓ |
 | `apache-mod-status-exposure` | web-servers | -class misconfig | ✓ |
 | `exposed-git-repository` | web-apps | -class exposure | ✓ |
 | `owncloud-10.13.0-graphapi-cve-2023-49103` | web-apps | -class exposure | ✓ |
