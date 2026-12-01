@@ -13,7 +13,7 @@ vulnsuite build -t web-servers -j 4
 vulnsuite run -t apache-httpd-2.4.49-cve-2021-41773 -expose host
 ```
 
-Targets the **vulnsuite v0.7.0** contract: `schemas/contract.schema.json` is
+Targets the **vulnsuite v0.8.0** contract: `schemas/contract.schema.json` is
 mirrored from that release and the rules below are its validator's. See
 [Contract rules](#contract-rules-vulnsuite-v040) for what changed.
 
@@ -31,7 +31,7 @@ mirrored from that release and the rules below are its validator's. See
   src/               build context that builds the genuine upstream software
   build/             build context for a minimal harness app on a real stack
 suites/<name>.txt    named, shareable selector lists (vulnsuite `-t suite:<name>`)
-schemas/contract.schema.json   the contract schema (mirrored from vulnsuite v0.7.0)
+schemas/contract.schema.json   the contract schema (mirrored from vulnsuite v0.8.0)
 schemas/suite-format.md        the suite file format
 data/cisa-kev.txt    CISA KEV CVE-id snapshot (CI-maintained; feeds the KEV column)
 CATALOG.md           generated index of every target (never hand-edited)
@@ -340,6 +340,18 @@ v0.7.0 tightens the contract again:
 - **Probes changed behaviour**: `closed: true` passes only on a refused
   connection (a timeout proves nothing), and in `-expose host` a network probe
   on an unpublished port is skipped rather than failed.
+
+v0.8.0 checks names against what Docker and DNS accept:
+
+- **Image references follow Docker's grammar** (registry, path, tag,
+  `@sha256:` digest) on a base, state or sidecar image, so a newline or other
+  stray character is a schema error rather than a broken pull.
+- **A sidecar name is at most 63 characters** (one DNS label), built or not.
+- **Each network alias must fit a DNS label.** The target is reached as
+  `<id>-<state>`, and a dot in the id (`php-8.2-...`) starts a new label, so
+  the text after the last dot plus `-vulnerable` must be at most 63 characters
+  (`alias-label-too-long`: a warning for `<id>-<state>`, an error for the bare
+  id a sidecar resolves).
 
 vulnsuite v0.3.0 also changed how a target is **run**: each state now gets its
 **own sidecars** on a private network, so a sidecar is reachable by its name

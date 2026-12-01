@@ -62,7 +62,7 @@ Members: **14** default, **24** with `-variants`.
 
 | Target | Category | Via | Default |
 | --- | --- | --- | --- |
-| `php-8.2-cve-2026-109618-multipart-rce-version-upgrade-patch` | web-apps | `php2shell` ★ | ✓ |
+| `php-8.2-cve-2026-109618-multipart-rce-upgrade-patch` | web-apps | `php2shell` ★ | ✓ |
 | `php-8.2-cve-2026-109618-multipart-rce-expose-php-off` | web-apps | `php2shell` | `-variants` |
 | `php-8.2-cve-2026-109618-multipart-rce-workaround-patch` | web-apps | `php2shell` | `-variants` |
 | `openssh-10.3p1-alpine-3.24-cve-2026-123158` | network-services | `sshole` ★ | ✓ |
@@ -97,7 +97,7 @@ Members: **1** default, **3** with `-variants`.
 
 | Target | Category | Via | Default |
 | --- | --- | --- | --- |
-| `php-8.2-cve-2026-109618-multipart-rce-version-upgrade-patch` | web-apps | `php2shell` ★ | ✓ |
+| `php-8.2-cve-2026-109618-multipart-rce-upgrade-patch` | web-apps | `php2shell` ★ | ✓ |
 | `php-8.2-cve-2026-109618-multipart-rce-expose-php-off` | web-apps | `php2shell` | `-variants` |
 | `php-8.2-cve-2026-109618-multipart-rce-workaround-patch` | web-apps | `php2shell` | `-variants` |
 
