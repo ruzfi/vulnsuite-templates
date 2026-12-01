@@ -1,0 +1,12 @@
+files/common/wordpress-seo.28.9.zip
+    The WordPress "Yoast SEO" plugin (slug wordpress-seo), version 28.9,
+    exactly as published on the WordPress.org plugin directory.
+
+    source:   https://downloads.wordpress.org/plugin/wordpress-seo.28.9.zip
+    sha256:   1f1af9d3dff70288b37e6edc04e27cff4979b258f62960c0b91c092614bf2301  (this zip)
+    tree:     fffb3e7417e1c4f98e07819794ce2726cd9347b2595a863109266d6d216a385c
+
+"tree" is computed inside the plugin directory with
+    find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum
+so it covers every file's path and content (not timestamps or modes). The
+seed recomputes it after installing and aborts on a mismatch.
