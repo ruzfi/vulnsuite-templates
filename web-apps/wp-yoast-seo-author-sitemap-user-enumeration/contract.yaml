@@ -1,0 +1,168 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: wp-yoast-seo-author-sitemap-user-enumeration
+  summary: "With its default settings the Yoast SEO WordPress plugin publishes an unauthenticated /author-sitemap.xml that lists an /author/<slug>/ URL for every user with published posts, and the slug is the user's login name, so anyone can enumerate the site's usernames, administrators included. Disabling author archives in Yoast removes the sitemap."
+  vuln_refs: [VS-MISCONF-WP-YOAST-AUTHOR-SITEMAP]
+  cwe: [CWE-200]
+  severity: info
+  class: [misconfig, exposure]
+  tags: [wordpress, wp-plugin, yoast-seo, wordpress-seo, sitemap, user-enumeration, info-disclosure, unauth, needs-db, config-axis]
+  references:
+    - https://developer.yoast.com/features/xml-sitemaps/functional-specification/
+    - https://wordpress.org/plugins/wordpress-seo/
+  maintainer: ruzfi
+  added: "2026-12-01"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:wp-yoast-user-enumeration"]
+  verified_on:
+    date: "2026-12-01"
+    vulnsuite: v0.7.0
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: image
+  image: wordpress:7.1.5-php8.2-apache
+  digest: sha256:2786db67508e6571257ecd08b7aab47130f16b4cd7625ccd17abae5574d74114
+
+service:
+  ports:
+    - { container: 80, protocol: http }
+  environment:
+    WORDPRESS_DB_HOST: db
+    WORDPRESS_DB_USER: wp
+    WORDPRESS_DB_PASSWORD: wp
+    WORDPRESS_DB_NAME: wordpress
+    WORDPRESS_CONFIG_EXTRA: "define('WP_HOME', 'http://' . ($_SERVER['HTTP_HOST'] ?? 'localhost')); define('WP_SITEURL', WP_HOME);"
+  sidecars:
+    - name: db
+      image: mariadb:11.4
+      digest: sha256:5e73baf8179b29f115101bb102763a47a017361f3e9792daccba6646c3ab1532
+      environment:
+        MARIADB_DATABASE: wordpress
+        MARIADB_USER: wp
+        MARIADB_PASSWORD: wp
+        MARIADB_ROOT_PASSWORD: rootpw
+  healthcheck:
+    http: { path: /wp-admin/install.php, status: 200 }
+    timeout: 180s
+
+states:
+  vulnerable:
+    overlay:
+      - { src: files/common/wordpress-seo.28.9.zip, dest: /opt/vulnsuite/wordpress-seo.28.9.zip }
+      - { src: files/common/SHA256SUMS, dest: /opt/vulnsuite/SHA256SUMS }
+    seed:
+      - run: |
+          cd /var/www/html
+          for i in $(seq 1 60); do
+            php -r '$c=@mysqli_connect(getenv("WORDPRESS_DB_HOST"),getenv("WORDPRESS_DB_USER"),getenv("WORDPRESS_DB_PASSWORD"),getenv("WORDPRESS_DB_NAME")); exit($c?0:1);' && break
+            sleep 2
+          done
+          php -r 'define("WP_INSTALLING",true); require "./wp-load.php"; require ABSPATH."wp-admin/includes/upgrade.php"; if(!is_blog_installed()){ wp_install("Demo Site","vsadmin","admin@example.test",true,"","VulnsuiteDemo-2026!"); } echo "INSTALLED\n";'
+          php -r 'require "./wp-load.php"; if(!get_user_by("login","vsauthor")){ $u=wp_insert_user(["user_login"=>"vsauthor","user_pass"=>"VulnsuiteAuthor-2026!","user_email"=>"author@example.test","display_name"=>"Demo Author","role"=>"author"]); if(is_wp_error($u)){ echo $u->get_error_message(),"\n"; exit(1); } wp_insert_post(["post_author"=>$u,"post_title"=>"Notes from the author","post_content"=>"Demo content.","post_status"=>"publish"]); } echo "AUTHOR SEEDED\n";'
+      - run: |
+          set -e
+          cd /opt/vulnsuite && sha256sum -c SHA256SUMS
+          php -r '$z=new ZipArchive(); if($z->open("/opt/vulnsuite/wordpress-seo.28.9.zip")===TRUE){ $z->extractTo("/var/www/html/wp-content/plugins"); $z->close(); echo "PLUGIN EXTRACTED\n"; } else { exit(1); }'
+          cd /var/www/html/wp-content/plugins/wordpress-seo
+          tree=$(find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)
+          test "$tree" = fffb3e7417e1c4f98e07819794ce2726cd9347b2595a863109266d6d216a385c
+          echo "TREE OK 28.9"
+          chown -R www-data:www-data /var/www/html/wp-content/plugins/wordpress-seo
+      - run: |
+          cd /var/www/html
+          php -r 'require "./wp-load.php"; require_once ABSPATH."wp-admin/includes/plugin.php"; $r=activate_plugin("wordpress-seo/wp-seo.php"); if(is_wp_error($r)){ echo $r->get_error_message(),"\n"; exit(1); } echo "ACTIVATED\n"; update_option("permalink_structure","/%postname%/"); echo "PERMALINKS ",get_option("permalink_structure"),"\n";'
+      - run: |
+          cd /var/www/html
+          php -r 'require "./wp-load.php"; flush_rewrite_rules(false); $r=get_option("rewrite_rules"); if(!isset($r["([^/]+?)-sitemap([0-9]+)?\\.xml$"])){ echo "SITEMAP REWRITES MISSING\n"; exit(1); } echo "SITEMAP REWRITES OK\n";'
+          chown -R www-data:www-data /var/www/html/wp-content
+      - run: |
+          set -e
+          idx=$(curl -fsS http://127.0.0.1/sitemap_index.xml)
+          echo "$idx" | grep -q 'author-sitemap\.xml'
+          echo "SITEMAP INDEX PRIMED"
+    verify:
+      - exec:
+          run: "cd /var/www/html && php -r 'require \"./wp-load.php\"; require_once ABSPATH.\"wp-admin/includes/plugin.php\"; $d=get_plugin_data(WP_PLUGIN_DIR.\"/wordpress-seo/wp-seo.php\"); echo \"wordpress-seo \",$d[\"Version\"],\" \",(is_plugin_active(\"wordpress-seo/wp-seo.php\")?\"active\":\"inactive\"),\" disable-author=\",(WPSEO_Options::get(\"disable-author\")?\"yes\":\"no\"),\"\\n\";'"
+          expect_exit: 0
+          stdout_matches: 'wordpress-seo 28\.9 active disable-author=no'
+      - exec:
+          run: "cd /var/www/html && php -r 'require \"./wp-load.php\"; $u=get_user_by(\"slug\",\"vsadmin\"); echo \"slug vsadmin -> login \",$u->user_login,\" roles \",implode(\",\",$u->roles),\"\\n\";'"
+          expect_exit: 0
+          stdout_matches: 'slug vsadmin -> login vsadmin roles administrator'
+      - http:
+          method: GET
+          path: /author-sitemap.xml
+          status: 200
+          body_matches: '<loc>https?://[^<]+/author/vsadmin/</loc>'
+      - http:
+          method: GET
+          path: /author-sitemap.xml
+          status: 200
+          body_matches: '<loc>https?://[^<]+/author/vsauthor/</loc>'
+  patched:
+    overlay:
+      - { src: files/common/wordpress-seo.28.9.zip, dest: /opt/vulnsuite/wordpress-seo.28.9.zip }
+      - { src: files/common/SHA256SUMS, dest: /opt/vulnsuite/SHA256SUMS }
+    seed:
+      - run: |
+          cd /var/www/html
+          for i in $(seq 1 60); do
+            php -r '$c=@mysqli_connect(getenv("WORDPRESS_DB_HOST"),getenv("WORDPRESS_DB_USER"),getenv("WORDPRESS_DB_PASSWORD"),getenv("WORDPRESS_DB_NAME")); exit($c?0:1);' && break
+            sleep 2
+          done
+          php -r 'define("WP_INSTALLING",true); require "./wp-load.php"; require ABSPATH."wp-admin/includes/upgrade.php"; if(!is_blog_installed()){ wp_install("Demo Site","vsadmin","admin@example.test",true,"","VulnsuiteDemo-2026!"); } echo "INSTALLED\n";'
+          php -r 'require "./wp-load.php"; if(!get_user_by("login","vsauthor")){ $u=wp_insert_user(["user_login"=>"vsauthor","user_pass"=>"VulnsuiteAuthor-2026!","user_email"=>"author@example.test","display_name"=>"Demo Author","role"=>"author"]); if(is_wp_error($u)){ echo $u->get_error_message(),"\n"; exit(1); } wp_insert_post(["post_author"=>$u,"post_title"=>"Notes from the author","post_content"=>"Demo content.","post_status"=>"publish"]); } echo "AUTHOR SEEDED\n";'
+      - run: |
+          set -e
+          cd /opt/vulnsuite && sha256sum -c SHA256SUMS
+          php -r '$z=new ZipArchive(); if($z->open("/opt/vulnsuite/wordpress-seo.28.9.zip")===TRUE){ $z->extractTo("/var/www/html/wp-content/plugins"); $z->close(); echo "PLUGIN EXTRACTED\n"; } else { exit(1); }'
+          cd /var/www/html/wp-content/plugins/wordpress-seo
+          tree=$(find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)
+          test "$tree" = fffb3e7417e1c4f98e07819794ce2726cd9347b2595a863109266d6d216a385c
+          echo "TREE OK 28.9"
+          chown -R www-data:www-data /var/www/html/wp-content/plugins/wordpress-seo
+      - run: |
+          cd /var/www/html
+          php -r 'require "./wp-load.php"; require_once ABSPATH."wp-admin/includes/plugin.php"; $r=activate_plugin("wordpress-seo/wp-seo.php"); if(is_wp_error($r)){ echo $r->get_error_message(),"\n"; exit(1); } echo "ACTIVATED\n"; update_option("permalink_structure","/%postname%/"); echo "PERMALINKS ",get_option("permalink_structure"),"\n";'
+      - run: |
+          cd /var/www/html
+          php -r 'require "./wp-load.php"; flush_rewrite_rules(false); $r=get_option("rewrite_rules"); if(!isset($r["([^/]+?)-sitemap([0-9]+)?\\.xml$"])){ echo "SITEMAP REWRITES MISSING\n"; exit(1); } echo "SITEMAP REWRITES OK\n";'
+          chown -R www-data:www-data /var/www/html/wp-content
+      - run: |
+          set -e
+          idx=$(curl -fsS http://127.0.0.1/sitemap_index.xml)
+          echo "$idx" | grep -q 'author-sitemap\.xml'
+          echo "SITEMAP INDEX PRIMED"
+      - run: |
+          cd /var/www/html
+          php -r 'require "./wp-load.php"; WPSEO_Options::set("disable-author",true); echo "DISABLE-AUTHOR ",(WPSEO_Options::get("disable-author")?"yes":"no"),"\n";'
+    verify:
+      - exec:
+          run: "cd /var/www/html && php -r 'require \"./wp-load.php\"; require_once ABSPATH.\"wp-admin/includes/plugin.php\"; $d=get_plugin_data(WP_PLUGIN_DIR.\"/wordpress-seo/wp-seo.php\"); echo \"wordpress-seo \",$d[\"Version\"],\" \",(is_plugin_active(\"wordpress-seo/wp-seo.php\")?\"active\":\"inactive\"),\" disable-author=\",(WPSEO_Options::get(\"disable-author\")?\"yes\":\"no\"),\"\\n\";'"
+          expect_exit: 0
+          stdout_matches: 'wordpress-seo 28\.9 active disable-author=yes'
+      - exec:
+          run: "cd /var/www/html && php -r 'require \"./wp-load.php\"; $n=count(get_users([\"meta_key\"=>\"_yoast_wpseo_profile_updated\",\"has_published_posts\"=>[\"post\"],\"fields\"=>\"ID\"])); echo \"eligible-authors=\",$n,\"\\n\";'"
+          expect_exit: 0
+          stdout_matches: 'eligible-authors=2'
+      - http:
+          method: GET
+          path: /sitemap_index.xml
+          status: 200
+          body_matches: '<loc>https?://[^<]+/post-sitemap\.xml</loc>'
+          body_absent: 'author-sitemap'
+      - http:
+          method: GET
+          path: /author-sitemap.xml
+          status: 404
+          body_absent: '/author/vsadmin/'
+      - http:
+          method: GET
+          path: /author-sitemap.xml
+          status: 404
+          body_absent: '/author/vsauthor/'
