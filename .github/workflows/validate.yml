@@ -25,8 +25,8 @@ jobs:
           git config --global url."https://x-access-token:${VULNSUITE_RO}@github.com/".insteadOf "https://github.com/"
       - name: install vulnsuite
         # Pinned to the release the mirrored schema comes from
-        # (schemas/contract.schema.json <- vulnsuite v0.7.0). Bump both together.
-        run: go install github.com/ruzfi/vulnsuite/cmd/vulnsuite@v0.7.0
+        # (schemas/contract.schema.json <- vulnsuite v0.8.0). Bump both together.
+        run: go install github.com/ruzfi/vulnsuite/cmd/vulnsuite@v0.8.0
       - name: validate every template
         # No -allow-unpinned: every base, state image and sidecar in this repo
         # pins a digest, and since v0.3.0 the state images and sidecars are checked too.

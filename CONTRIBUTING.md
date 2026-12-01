@@ -25,6 +25,9 @@ follows `<product>[-<version>][-<component>]-cve-<YYYY>-<NNNNN>[-<slug>]`.
       (`apache-httpd-2.4.49-cve-2021-41773`, `wordpress-cve-2026-60137-wp-query-sqli`),
       or `<product>-<flaw>` for things without a CVE (`redis-unauthenticated-access`).
       Exactly one primary CVE goes in the id; list every CVE in `vuln_refs`.
+      Keep it short: the id plus `-vulnerable` is a network alias, and each
+      dot-separated part of it must be at most 63 characters
+      (`alias-label-too-long`, v0.8.0).
 - [ ] `metadata.class` is set to the finding class(es): `vuln` (a flaw in the
       software, usually CVE-tracked), `misconfig`, `exposure`, `default-login`,
       or `weak-crypto`. This is the filter axis that replaces the old issue-class

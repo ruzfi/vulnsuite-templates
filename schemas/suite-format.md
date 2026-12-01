@@ -2,7 +2,7 @@
 
 A **suite** is a named, shareable list of selectors that `vulnsuite` stands up in
 one run. The suite *source* lives in this repo under `suites/`; vulnsuite core
-(v0.2.1+; this repo targets v0.7.0) owns resolution. A suite named `<name>` is the file `suites/<name>.txt`,
+(v0.2.1+; this repo targets v0.8.0) owns resolution. A suite named `<name>` is the file `suites/<name>.txt`,
 reached from the CLI with the explicit `suite:` prefix:
 
 ```bash
