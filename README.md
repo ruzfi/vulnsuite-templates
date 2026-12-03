@@ -13,7 +13,7 @@ vulnsuite build -t web-servers -j 4
 vulnsuite run -t apache-httpd-2.4.49-cve-2021-41773 -expose host
 ```
 
-Targets the **vulnsuite v0.8.0** contract: `schemas/contract.schema.json` is
+Targets the **vulnsuite v0.9.1** contract: `schemas/contract.schema.json` is
 mirrored from that release and the rules below are its validator's. See
 [Contract rules](#contract-rules-vulnsuite-v040) for what changed.
 
@@ -31,7 +31,7 @@ mirrored from that release and the rules below are its validator's. See
   src/               build context that builds the genuine upstream software
   build/             build context for a minimal harness app on a real stack
 suites/<name>.txt    named, shareable selector lists (vulnsuite `-t suite:<name>`)
-schemas/contract.schema.json   the contract schema (mirrored from vulnsuite v0.8.0)
+schemas/contract.schema.json   the contract schema (mirrored from vulnsuite v0.9.1)
 schemas/suite-format.md        the suite file format
 data/cisa-kev.txt    CISA KEV CVE-id snapshot (CI-maintained; feeds the KEV column)
 CATALOG.md           generated index of every target (never hand-edited)
@@ -352,6 +352,19 @@ v0.8.0 checks names against what Docker and DNS accept:
   the text after the last dot plus `-vulnerable` must be at most 63 characters
   (`alias-label-too-long`: a warning for `<id>-<state>`, an error for the bare
   id a sidecar resolves).
+
+v0.9.0 and v0.9.1 close a few more naming gaps:
+
+- **A sidecar may not take the target's name.** A sidecar named `<id>`,
+  `<id>-vulnerable` or `<id>-patched` (ignoring case) shares the target's
+  network alias, and Docker DNS answers with either container
+  (`sidecar-alias-collision`, an error).
+- **Sidecar names are unique ignoring case**: `db` and `DB` are one alias.
+- **A `source` base's `repo` and `commit` are checked when parsed.** `repo`
+  may not start with `-` or contain whitespace; `commit` is a commit id or a
+  ref name of letters, digits, `_ @ + - .` and `/`, with no `..` or revision
+  syntax (`HEAD~1`, `v1^{}`). A full commit id is still what pins it.
+- **`healthcheck.tcp.port` is 0 to 65535**; 0 or unset checks the primary port.
 
 vulnsuite v0.3.0 also changed how a target is **run**: each state now gets its
 **own sidecars** on a private network, so a sidecar is reachable by its name
