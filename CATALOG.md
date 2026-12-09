@@ -2,7 +2,7 @@
 
 # Catalog
 
-162 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
+163 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
 
 KEV is derived from `data/cisa-kev.txt` (CISA Known Exploited Vulnerabilities), refreshed by the cisa-kev-sync workflow; `?` means the catalog has not been synced yet.
 
@@ -129,6 +129,7 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `spreadsheet-parseexcel-0.65-cve-2023-7101` | web-apps | — | vuln | CVE-2023-7101 | **yes** | high | real | 2026-11-21 | custom-only | 2026-11-21 |
 | `spring-boot-actuator-env-exposure` | web-apps | — | exposure | VS-EXPOSED-SPRING-ENV | no | medium | real | 2026-11-20 | scanner | 2026-11-21 |
 | `spring-boot-jolokia-exposure` | web-apps | — | misconfig | VS-EXPOSED-JOLOKIA | no | high | real | 2026-11-20 | scanner | 2026-11-21 |
+| `spring-cloud-config-2.2.2-cve-2020-5410` | web-apps | — | vuln | CVE-2020-5410 | **yes** | high | real | 2026-12-09 | scanner | 2026-12-10 |
 | `spring-cloud-function-3.2.2-cve-2022-22963` | web-apps | — | vuln | CVE-2022-22963 | **yes** | critical | real | 2026-11-20 | scanner | 2026-11-21 |
 | `spring-cloud-gateway-3.1.0-cve-2022-22947` | web-apps | — | vuln | CVE-2022-22947 | **yes** | critical | real | 2026-11-20 | scanner | 2026-11-21 |
 | `spring-data-commons-2.0.5-cve-2018-1273` | web-apps | — | vuln | CVE-2018-1273 | **yes** | critical | real | 2026-11-21 | unset | 2026-11-21 |
