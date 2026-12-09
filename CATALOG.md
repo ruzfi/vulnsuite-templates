@@ -2,7 +2,7 @@
 
 # Catalog
 
-162 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
+163 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
 
 KEV is derived from `data/cisa-kev.txt` (CISA Known Exploited Vulnerabilities), refreshed by the cisa-kev-sync workflow; `?` means the catalog has not been synced yet.
 
@@ -87,6 +87,7 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `kibana-6.5.4-cve-2019-7609` | web-apps | — | vuln | CVE-2019-7609 | **yes** | critical | real | 2026-11-21 | unset | 2026-11-21 |
 | `langflow-1.2.0-cve-2025-3248` | web-apps | — | vuln | CVE-2025-3248 | **yes** | critical | real | 2026-11-20 | scanner | 2026-11-21 |
 | `langflow-1.6.9-cve-2025-34291` | web-apps | — | vuln, misconfig | CVE-2025-34291 | **yes** | critical | real | 2026-11-21 | scanner | 2026-11-21 |
+| `langflow-1.7.3-cve-2026-0770` | web-apps | — | vuln | CVE-2026-0770, GHSA-g22f-v6f7-2hrh | **yes** | critical | real | 2026-12-09 | scanner | 2026-12-09 |
 | `langflow-1.8.4-cve-2026-33017` | web-apps | — | vuln | CVE-2026-33017 | **yes** | critical | real | 2026-11-21 | scanner | 2026-11-21 |
 | `laravel-ignition-2.5.1-cve-2021-3129` | web-apps | — | vuln | CVE-2021-3129 | **yes** | critical | real | 2026-11-20 | scanner | 2026-11-21 |
 | `litellm-1.83.7-cve-2026-40217` | web-apps | — | vuln | CVE-2026-40217, GHSA-wxxx-gvqv-xp7p | **yes** | high | real | 2026-11-21 | scanner | 2026-11-21 |
