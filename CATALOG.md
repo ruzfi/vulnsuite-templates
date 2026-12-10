@@ -2,7 +2,7 @@
 
 # Catalog
 
-163 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
+162 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
 
 KEV is derived from `data/cisa-kev.txt` (CISA Known Exploited Vulnerabilities), refreshed by the cisa-kev-sync workflow; `?` means the catalog has not been synced yet.
 
@@ -111,7 +111,6 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `php-8.2-cve-2026-109618-multipart-rce-upgrade-patch` | web-apps | `php2shell` · version-upgrade ★ | vuln | CVE-2026-109618, CVE-2026-109619 | **yes** | critical | real | 2026-11-21 | scanner | 2026-11-21 |
 | `php-8.2-cve-2026-109618-multipart-rce-expose-php-off` | web-apps | `php2shell` · expose-php-off | vuln | CVE-2026-109618, CVE-2026-109619 | **yes** | critical | real | 2026-11-21 | scanner | 2026-11-21 |
 | `php-8.2-cve-2026-109618-multipart-rce-workaround-patch` | web-apps | `php2shell` · workaround | vuln | CVE-2026-109618, CVE-2026-109619 | **yes** | critical | real | 2026-11-21 | scanner | 2026-11-21 |
-| `phpmailer-5.2.17-cve-2016-10033` | web-apps | — | vuln | CVE-2016-10033 | **yes** | critical | real | 2026-12-09 | unset | 2026-12-10 |
 | `phpunit-5.6.2-cve-2017-9841` | web-apps | — | vuln | CVE-2017-9841 | **yes** | critical | real | 2026-11-20 | scanner | 2026-11-21 |
 | `rails-5.2.2-cve-2019-5418` | web-apps | — | vuln | CVE-2019-5418 | **yes** | high | real | 2026-11-21 | scanner | 2026-11-21 |
 | `roundcube-1.4.3-cve-2020-12641` | web-apps | — | vuln | CVE-2020-12641 | **yes** | critical | real | 2026-11-21 | unset | 2026-11-21 |
