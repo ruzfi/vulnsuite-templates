@@ -5,7 +5,7 @@ A suite is a named list of selectors (ids, group handles, categories, nested
 `suite:` refs, or filter lines) that vulnsuite stands up in one run; the format
 is documented in schemas/suite-format.md. SUITES.md is a derived index: it is
 regenerated from the suite files and the contracts, and must never be hand-edited.
-CI runs this with --check and fails if SUITES.md is stale, so the single source of
+The catalog-sync workflow regenerates and commits it on main, so the single source of
 truth stays the suite files plus each contract.yaml.
 
     python3 scripts/gen_suites.py            # rewrite SUITES.md
