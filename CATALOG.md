@@ -2,7 +2,7 @@
 
 # Catalog
 
-162 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
+163 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
 
 KEV is derived from `data/cisa-kev.txt` (CISA Known Exploited Vulnerabilities), refreshed by the cisa-kev-sync workflow; `?` means the catalog has not been synced yet.
 
@@ -157,6 +157,7 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `apache-httpd-2.4.50-cve-2021-42013` | web-servers | — | vuln | CVE-2021-42013 | **yes** | critical | real | 2026-11-20 | scanner | 2026-11-20 |
 | `apache-mod-status-exposure` | web-servers | — | misconfig, exposure | VS-EXPOSED-APACHE-STATUS | no | low | real | 2026-11-20 | unset | 2026-11-17 |
 | `bash-4.3-cgi-cve-2014-6271` | web-servers | — | vuln | CVE-2014-6271 | **yes** | critical | real | 2026-11-20 | scanner | 2026-11-21 |
+| `bash-4.3.25-cgi-cve-2014-7169` | web-servers | — | vuln | CVE-2014-7169 | **yes** | critical | real | 2026-12-10 | custom-only | 2026-12-10 |
 | `goahead-3.6.4-cve-2017-17562` | web-servers | — | vuln | CVE-2017-17562 | **yes** | high | real | 2026-11-21 | scanner | 2026-11-21 |
 | `jboss-as-6.1.0-http-invoker-cve-2017-12149` | web-servers | — | vuln | CVE-2017-12149 | **yes** | critical | real | 2026-11-21 | unset | 2026-11-21 |
 | `nginx-emudhra-compromised-ca-exposure` | web-servers | — | exposure | VS-EXPOSED-EMUDHRA-CA | no | medium | real | 2026-11-21 | scanner | 2026-11-21 |
