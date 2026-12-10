@@ -2,7 +2,7 @@
 
 # Catalog
 
-164 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
+166 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
 
 KEV is derived from `data/cisa-kev.txt` (CISA Known Exploited Vulnerabilities), refreshed by the cisa-kev-sync workflow; `?` means the catalog has not been synced yet.
 
@@ -88,6 +88,7 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `langflow-1.10.0-cve-2026-9198` | web-apps | — | vuln | CVE-2026-9198, GHSA-5wm9-vgmg-cjv6 | **yes** | critical | real | 2026-12-09 | scanner | 2026-12-09 |
 | `langflow-1.2.0-cve-2025-3248` | web-apps | — | vuln | CVE-2025-3248 | **yes** | critical | real | 2026-11-20 | scanner | 2026-11-21 |
 | `langflow-1.6.9-cve-2025-34291` | web-apps | — | vuln, misconfig | CVE-2025-34291 | **yes** | critical | real | 2026-11-21 | scanner | 2026-11-21 |
+| `langflow-1.7.3-cve-2026-0770` | web-apps | — | vuln | CVE-2026-0770, GHSA-g22f-v6f7-2hrh | **yes** | critical | real | 2026-12-09 | scanner | 2026-12-09 |
 | `langflow-1.8.4-cve-2026-33017` | web-apps | — | vuln | CVE-2026-33017 | **yes** | critical | real | 2026-11-21 | scanner | 2026-11-21 |
 | `laravel-ignition-2.5.1-cve-2021-3129` | web-apps | — | vuln | CVE-2021-3129 | **yes** | critical | real | 2026-11-20 | scanner | 2026-11-21 |
 | `litellm-1.83.10-cve-2026-59822` | web-apps | — | vuln | CVE-2026-59822, GHSA-7488-6r32-c95q | **yes** | high | real | 2026-12-09 | scanner | 2026-12-09 |
@@ -98,6 +99,7 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `mongo-express-0.53.0-cve-2019-10758` | web-apps | — | vuln | CVE-2019-10758 | **yes** | critical | real | 2026-11-21 | scanner | 2026-11-21 |
 | `n8n-1.120.3-cve-2025-68613` | web-apps | — | vuln | CVE-2025-68613 | **yes** | critical | real | 2026-11-21 | scanner | 2026-11-21 |
 | `nextcloud-collabora-code-cve-2026-110447` | web-apps | — | vuln | CVE-2026-110447 | **yes** | critical | real | 2026-11-21 | scanner | 2026-11-21 |
+| `nextjs-15.5.6-cve-2025-55182` | web-apps | — | vuln | CVE-2025-55182, GHSA-fv66-9v8q-g76r, GHSA-9qr9-h5gf-34mp | **yes** | critical | real | 2026-12-09 | scanner | 2026-12-09 |
 | `nexus3-3.14.0-cve-2019-7238` | web-apps | — | vuln | CVE-2019-7238 | **yes** | critical | real | 2026-11-21 | scanner | 2026-11-21 |
 | `nexus3-3.21.1-cve-2020-10199` | web-apps | — | vuln | CVE-2020-10199 | **yes** | high | real | 2026-11-20 | scanner | 2026-11-20 |
 | `nodejs-cve-2026-111497-express-version-upgrade-patch` | web-apps | `node2shell` · version-upgrade ★ | vuln | CVE-2026-111497 | **yes** | critical | real | 2026-11-21 | scanner | 2026-11-21 |
