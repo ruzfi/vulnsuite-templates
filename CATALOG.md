@@ -2,7 +2,7 @@
 
 # Catalog
 
-163 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
+162 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
 
 KEV is derived from `data/cisa-kev.txt` (CISA Known Exploited Vulnerabilities), refreshed by the cisa-kev-sync workflow; `?` means the catalog has not been synced yet.
 
@@ -133,7 +133,6 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `spring-cloud-gateway-3.1.0-cve-2022-22947` | web-apps | — | vuln | CVE-2022-22947 | **yes** | critical | real | 2026-11-20 | scanner | 2026-11-21 |
 | `spring-data-commons-2.0.5-cve-2018-1273` | web-apps | — | vuln | CVE-2018-1273 | **yes** | critical | real | 2026-11-21 | unset | 2026-11-21 |
 | `spring-framework-5.3.17-cve-2022-22965` | web-apps | — | vuln | CVE-2022-22965 | **yes** | critical | real | 2026-11-21 | scanner | 2026-11-21 |
-| `strapi-4.7.1-cve-2023-22894` | web-apps | — | vuln | CVE-2023-22894 | **yes** | high | real | 2026-12-10 | custom-only | 2026-12-10 |
 | `struts-1.2.8-actionform-cve-2006-1547` | web-apps | — | vuln | CVE-2006-1547 | **yes** | high | real | 2026-11-21 | custom-only | 2026-11-21 |
 | `struts-2.3.28-dmi-cve-2016-3081` | web-apps | — | vuln | CVE-2016-3081 | **yes** | high | real | 2026-11-21 | scanner | 2026-11-21 |
 | `struts-2.3.32-struts1-plugin-cve-2017-9791` | web-apps | — | vuln | CVE-2017-9791 | **yes** | critical | real | 2026-11-21 | scanner | 2026-11-21 |
