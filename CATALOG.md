@@ -2,7 +2,7 @@
 
 # Catalog
 
-162 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
+163 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
 
 KEV is derived from `data/cisa-kev.txt` (CISA Known Exploited Vulnerabilities), refreshed by the cisa-kev-sync workflow; `?` means the catalog has not been synced yet.
 
@@ -101,6 +101,7 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `nodejs-cve-2026-111497-express-version-upgrade-patch` | web-apps | `node2shell` · version-upgrade ★ | vuln | CVE-2026-111497 | **yes** | critical | real | 2026-11-21 | scanner | 2026-11-21 |
 | `nodejs-cve-2026-111497-express-workaround-patch` | web-apps | `node2shell` · workaround | vuln | CVE-2026-111497 | **yes** | critical | real | 2026-11-21 | scanner | 2026-11-21 |
 | `nodejs-inspector-exposure` | web-apps | — | exposure, misconfig | VS-MISCONF-NODE-INSPECT | no | high | real | 2026-11-20 | custom-only | 2026-11-17 |
+| `onlyoffice-documentserver-5.6.2-cve-2021-3199` | web-apps | — | vuln | CVE-2021-3199 | **yes** | critical | real | 2026-12-10 | scanner | 2026-12-10 |
 | `openfire-4.7.4-cve-2023-32315` | web-apps | — | vuln | CVE-2023-32315 | **yes** | high | real | 2026-11-20 | scanner | 2026-11-20 |
 | `owncloud-10.13.0-graphapi-cve-2023-49103` | web-apps | — | vuln, exposure | CVE-2023-49103 | **yes** | critical | real | 2026-11-20 | scanner | 2026-11-21 |
 | `pear-archive-tar-1.4.10-cve-2020-28949` | web-apps | — | vuln | CVE-2020-28949, CVE-2020-28948 | **yes** | high | real | 2026-11-21 | custom-only | 2026-11-21 |
