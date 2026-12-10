@@ -210,8 +210,8 @@ Checklist for a new or changed suite:
 - [ ] **No CVE facts** in the file: it references targets and groups by selector
       only (severity, versions, references stay in each `contract.yaml`).
 - [ ] `python3 scripts/gen_suites.py` regenerates `SUITES.md` and passes its lint
-      (no selector resolves to nothing, no unknown nested suite, no cycle). CI
-      runs `--check` and fails if `SUITES.md` is stale.
+      (no selector resolves to nothing, no unknown nested suite, no cycle). Do not
+      commit `SUITES.md`: the `catalog-sync` workflow regenerates it on `main`.
 - [ ] Filter lines use only flags vulnsuite accepts (`-class`, `-tag`,
       `-category`/`-product`, `-fidelity`, `-ref`, `-year`, `-since`, `-cve`,
       `-no-cve`, `-kev`, `-no-kev`, `-verified`, `-unverified`, `-arch`) and
