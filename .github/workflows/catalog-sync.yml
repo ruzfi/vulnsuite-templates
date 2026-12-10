@@ -1,0 +1,73 @@
+name: catalog-sync
+# Regenerate CATALOG.md and SUITES.md after every push to main. Pull requests do
+# not carry these generated files (every target PR touching them made each merge
+# conflict with all the others); validate.yml still renders both on a PR, so a
+# broken contract or suite fails there, and this workflow commits the result.
+#
+# main is a protected branch (PR + required checks + 1 review), so this works
+# like cisa-kev-sync.yml: it opens/updates a single PR, waits for validate.yml's
+# checks, then merges with the App's ruleset bypass (see that file for why the
+# App token and the explicit --admin merge are needed). It reuses the same App:
+#   - repo variable  KEV_SYNC_APP_ID   (the App's numeric ID)
+#   - repo secret    KEV_SYNC_APP_KEY  (the App's PEM private key)
+# Merging that PR is itself a push to main; the rerun finds nothing to change.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: catalog-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: mint a short-lived App token (distinct actor; triggers validate.yml)
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.KEV_SYNC_APP_ID }}
+          private-key: ${{ secrets.KEV_SYNC_APP_KEY }}
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - run: pip install pyyaml
+      - name: regenerate CATALOG.md and SUITES.md
+        run: |
+          python3 scripts/gen_catalog.py
+          python3 scripts/gen_suites.py
+      - name: open or update the catalog sync PR
+        id: cpr
+        uses: peter-evans/create-pull-request@v8
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          branch: chore/catalog-sync
+          delete-branch: true
+          add-paths: |
+            CATALOG.md
+            SUITES.md
+          commit-message: "chore(catalog): regenerate CATALOG.md and SUITES.md"
+          title: "chore(catalog): regenerate CATALOG.md and SUITES.md"
+          body: |
+            Automated regeneration of `CATALOG.md` and `SUITES.md` from the
+            contracts and suite files on `main`. Opened by the `catalog-sync`
+            workflow.
+      - name: wait for checks, then merge with the App's bypass
+        if: steps.cpr.outputs.pull-request-number != ''
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          PR: ${{ steps.cpr.outputs.pull-request-number }}
+        run: |
+          for i in $(seq 1 12); do
+            gh pr checks "$PR" >/dev/null 2>&1 && break
+            echo "waiting for checks to appear on PR #$PR ..."; sleep 10
+          done
+          gh pr checks "$PR" --watch --interval 15 --fail-fast
+          gh pr merge "$PR" --merge --admin --delete-branch
