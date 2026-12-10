@@ -2,7 +2,7 @@
 
 # Catalog
 
-162 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
+163 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
 
 KEV is derived from `data/cisa-kev.txt` (CISA Known Exploited Vulnerabilities), refreshed by the cisa-kev-sync workflow; `?` means the catalog has not been synced yet.
 
@@ -153,6 +153,7 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `wp-yoast-seo-author-sitemap-user-enumeration` | web-apps | — | misconfig, exposure | VS-MISCONF-WP-YOAST-AUTHOR-SITEMAP | no | info | real | 2026-12-01 | scanner | 2026-12-01 |
 | `xstream-1.4.17-cve-2021-39144` | web-apps | — | vuln | CVE-2021-39144, GHSA-j9h8-phrw-h4fh | **yes** | high | real | 2026-11-21 | scanner | 2026-11-21 |
 | `xwiki-15.10.10-cve-2025-24893` | web-apps | — | vuln | CVE-2025-24893 | **yes** | critical | real | 2026-11-21 | scanner | 2026-11-21 |
+| `zabbix-5.4.8-cve-2022-23131` | web-apps | — | vuln | CVE-2022-23131 | **yes** | critical | real | 2026-12-10 | scanner | 2026-12-10 |
 | `apache-httpd-2.4.49-cve-2021-41773` | web-servers | — | vuln | CVE-2021-41773 | **yes** | high | real | 2026-11-20 | scanner | 2026-11-20 |
 | `apache-httpd-2.4.50-cve-2021-42013` | web-servers | — | vuln | CVE-2021-42013 | **yes** | critical | real | 2026-11-20 | scanner | 2026-11-20 |
 | `apache-mod-status-exposure` | web-servers | — | misconfig, exposure | VS-EXPOSED-APACHE-STATUS | no | low | real | 2026-11-20 | unset | 2026-11-17 |
