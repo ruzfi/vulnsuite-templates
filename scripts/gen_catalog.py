@@ -2,8 +2,9 @@
 """Generate CATALOG.md from every contract.yaml in the repo.
 
 The catalog is a derived index: it is regenerated from the contracts and must
-never be hand-edited. CI runs this with --check and fails if CATALOG.md is stale,
-so the single source of truth for every target stays its contract.yaml.
+never be hand-edited. The catalog-sync workflow regenerates and commits it on main,
+so pull requests do not carry it and the single source of truth for every target
+stays its contract.yaml.
 
     python3 scripts/gen_catalog.py            # rewrite CATALOG.md
     python3 scripts/gen_catalog.py --check    # exit 1 if CATALOG.md is out of date
