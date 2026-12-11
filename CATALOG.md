@@ -2,7 +2,7 @@
 
 # Catalog
 
-235 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
+237 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
 
 KEV is derived from `data/cisa-kev.txt` (CISA Known Exploited Vulnerabilities), refreshed by the cisa-kev-sync workflow; `?` means the catalog has not been synced yet.
 
@@ -25,7 +25,9 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `apache-activemq-5.17.5-cve-2023-46604` | network-services | — | vuln | CVE-2023-46604 | **yes** | critical | real | 2026-11-20 | scanner | 2026-11-21 |
 | `apache-rocketmq-5.1.0-cve-2023-33246` | network-services | — | vuln | CVE-2023-33246 | **yes** | critical | real | 2026-11-21 | scanner | 2026-11-21 |
 | `erlang-otp-27.3.2-ssh-cve-2025-32433` | network-services | — | vuln | CVE-2025-32433 | **yes** | critical | real | 2026-11-20 | scanner | 2026-11-21 |
+| `exim-4.90-cve-2018-6789` | network-services | — | vuln | CVE-2018-6789 | **yes** | critical | real | 2026-12-10 | unset | 2026-12-10 |
 | `exim-4.91-cve-2019-10149` | network-services | — | vuln | CVE-2019-10149 | **yes** | critical | real | 2026-12-10 | custom-only | 2026-12-10 |
+| `exim-4.92.2-cve-2019-16928` | network-services | — | vuln | CVE-2019-16928 | **yes** | critical | real | 2026-12-10 | unset | 2026-12-10 |
 | `freeswitch-1.11.2-cve-2026-116779` | network-services | — | vuln | CVE-2026-116779 | **yes** | critical | real | 2026-12-10 | unset | 2026-12-10 |
 | `inetutils-2.7-telnetd-cve-2026-24061` | network-services | — | vuln | CVE-2026-24061 | **yes** | critical | real | 2026-11-20 | unset | 2026-11-21 |
 | `omi-1.6.8-0-cve-2021-38647` | network-services | — | vuln | CVE-2021-38647 | **yes** | critical | real | 2026-12-10 | unset | 2026-12-10 |
