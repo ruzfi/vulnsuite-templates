@@ -2,7 +2,7 @@
 
 # Catalog
 
-257 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
+258 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
 
 KEV is derived from `data/cisa-kev.txt` (CISA Known Exploited Vulnerabilities), refreshed by the cisa-kev-sync workflow; `?` means the catalog has not been synced yet.
 
@@ -247,6 +247,7 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `bash-4.3.25-cgi-cve-2014-7169` | web-servers | — | vuln | CVE-2014-7169 | **yes** | critical | real | 2026-12-10 | custom-only | 2026-12-10 |
 | `bash-4.3.26-cgi-cve-2014-6278` | web-servers | — | vuln | CVE-2014-6278 | **yes** | critical | real | 2026-12-10 | custom-only | 2026-12-10 |
 | `goahead-3.6.4-cve-2017-17562` | web-servers | — | vuln | CVE-2017-17562 | **yes** | high | real | 2026-11-21 | scanner | 2026-11-21 |
+| `hfs-2.3m-cve-2024-23692` | web-servers | — | vuln | CVE-2024-23692 | **yes** | critical | real | 2026-12-11 | custom-only | 2026-12-11 |
 | `hfs-3.2.0-cve-2026-61500` | web-servers | — | vuln | CVE-2026-61500 | **yes** | critical | real | 2026-12-10 | scanner | 2026-12-10 |
 | `jboss-5.1.0-console-cve-2010-0738` | web-servers | — | vuln, misconfig | CVE-2010-0738, CVE-2010-1428 | **yes** | high | real | 2026-12-11 | unset | 2026-12-11 |
 | `jboss-as-6.1.0-http-invoker-cve-2017-12149` | web-servers | — | vuln | CVE-2017-12149 | **yes** | critical | real | 2026-11-21 | unset | 2026-11-21 |
