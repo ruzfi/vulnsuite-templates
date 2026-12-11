@@ -2,7 +2,7 @@
 
 # Catalog
 
-242 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
+243 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
 
 KEV is derived from `data/cisa-kev.txt` (CISA Known Exploited Vulnerabilities), refreshed by the cisa-kev-sync workflow; `?` means the catalog has not been synced yet.
 
@@ -100,6 +100,7 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `imagemagick-6.9.3-9-cve-2016-3714` | web-apps | — | vuln | CVE-2016-3714 | **yes** | high | real | 2026-11-20 | custom-only | 2026-11-21 |
 | `openjdk-17.0.21-cve-2026-114938-version-upgrade-patch` | web-apps | `java4shell` · version-upgrade ★ | vuln | CVE-2026-114938 | no | critical | real | 2026-12-10 | custom-only | 2026-11-19 |
 | `openjdk-17.0.21-cve-2026-114938-workaround-patch` | web-apps | `java4shell` · workaround | vuln | CVE-2026-114938 | no | critical | real | 2026-12-10 | custom-only | 2026-11-19 |
+| `jenkins-1.625.1-cve-2015-5317` | web-apps | — | vuln | CVE-2015-5317 | **yes** | medium | real | 2026-12-11 | custom-only | 2026-12-11 |
 | `jenkins-2.153-cve-2018-1000861` | web-apps | — | vuln | CVE-2018-1000861 | **yes** | critical | real | 2026-12-10 | unset | 2026-12-10 |
 | `jenkins-2.441-cve-2024-23897` | web-apps | — | vuln | CVE-2024-23897 | **yes** | critical | real | 2026-11-20 | scanner | 2026-11-20 |
 | `jenkins-2.56-cve-2017-1000353` | web-apps | — | vuln | CVE-2017-1000353 | **yes** | critical | real | 2026-12-10 | unset | 2026-12-10 |
