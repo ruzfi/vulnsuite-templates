@@ -2,7 +2,7 @@
 
 # Catalog
 
-240 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
+241 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
 
 KEV is derived from `data/cisa-kev.txt` (CISA Known Exploited Vulnerabilities), refreshed by the cisa-kev-sync workflow; `?` means the catalog has not been synced yet.
 
@@ -126,6 +126,7 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `magento-2.4.3-p1-cve-2022-24086` | web-apps | — | vuln | CVE-2022-24086 | **yes** | critical | real | 2026-12-11 | unset | 2026-12-11 |
 | `magento-2.4.7-cve-2024-34102` | web-apps | — | vuln | CVE-2024-34102 | **yes** | critical | real | 2026-12-11 | scanner | 2026-12-11 |
 | `magento-2.4.7-p7-cve-2025-54236` | web-apps | — | vuln | CVE-2025-54236 | **yes** | critical | real | 2026-12-11 | unset | 2026-12-11 |
+| `magento-2.4.8-p5-cve-2026-48356` | web-apps | — | vuln | CVE-2026-48356 | **yes** | critical | real | 2026-12-11 | unset | 2026-12-11 |
 | `marimo-0.20.4-cve-2026-39987` | web-apps | — | vuln | CVE-2026-39987, GHSA-2679-6mx9-h9xc | **yes** | critical | real | 2026-12-09 | scanner | 2026-12-10 |
 | `metabase-0.40.4-cve-2021-41277` | web-apps | — | vuln | CVE-2021-41277 | **yes** | critical | real | 2026-11-20 | scanner | 2026-11-21 |
 | `metabase-0.58.23-cve-2026-72898` | web-apps | — | vuln | CVE-2026-72898 | **yes** | critical | real | 2026-11-21 | unset | 2026-11-21 |
