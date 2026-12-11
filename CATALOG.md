@@ -2,7 +2,7 @@
 
 # Catalog
 
-245 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
+252 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
 
 KEV is derived from `data/cisa-kev.txt` (CISA Known Exploited Vulnerabilities), refreshed by the cisa-kev-sync workflow; `?` means the catalog has not been synced yet.
 
@@ -24,7 +24,9 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `redis-debian-cve-2022-0543` | databases | — | vuln | CVE-2022-0543 | **yes** | critical | real | 2026-11-20 | scanner | 2026-11-21 |
 | `apache-activemq-5.17.5-cve-2023-46604` | network-services | — | vuln | CVE-2023-46604 | **yes** | critical | real | 2026-11-20 | scanner | 2026-11-21 |
 | `apache-rocketmq-5.1.0-cve-2023-33246` | network-services | — | vuln | CVE-2023-33246 | **yes** | critical | real | 2026-11-21 | scanner | 2026-11-21 |
+| `bind-9.10.2-p2-cve-2015-5477` | network-services | — | vuln | CVE-2015-5477 | **yes** | high | real | 2026-12-11 | custom-only | 2026-12-11 |
 | `erlang-otp-27.3.2-ssh-cve-2025-32433` | network-services | — | vuln | CVE-2025-32433 | **yes** | critical | real | 2026-11-20 | scanner | 2026-11-21 |
+| `exim-4.69-cve-2010-4344` | network-services | — | vuln | CVE-2010-4344 | **yes** | critical | real | 2026-12-11 | custom-only | 2026-12-11 |
 | `exim-4.90-cve-2018-6789` | network-services | — | vuln | CVE-2018-6789 | **yes** | critical | real | 2026-12-10 | unset | 2026-12-10 |
 | `exim-4.91-cve-2019-10149` | network-services | — | vuln | CVE-2019-10149 | **yes** | critical | real | 2026-12-10 | custom-only | 2026-12-10 |
 | `exim-4.92.2-cve-2019-16928` | network-services | — | vuln | CVE-2019-16928 | **yes** | critical | real | 2026-12-10 | unset | 2026-12-10 |
@@ -45,6 +47,8 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `openssh-9.9p2-alpine-3.21-cve-2026-123158` | network-services | `sshole` · alpine-3-21 | vuln | CVE-2026-123158 | **yes** | high | real | 2026-11-20 | scanner | 2026-11-06 |
 | `openssh-10.0p1-alpine-3.22-cve-2026-123158` | network-services | `sshole` · alpine-3-22 | vuln | CVE-2026-123158 | **yes** | high | real | 2026-11-20 | scanner | 2026-11-06 |
 | `openssh-10.2p1-alpine-3.23-cve-2026-123158` | network-services | `sshole` · alpine-3-23 | vuln | CVE-2026-123158 | **yes** | high | real | 2026-11-20 | scanner | 2026-11-06 |
+| `sudo-1.9.16p2-cve-2025-32463` | network-services | — | vuln | CVE-2025-32463 | **yes** | critical | real | 2026-12-11 | unset | 2026-12-11 |
+| `sudo-1.9.5p1-cve-2021-3156` | network-services | — | vuln | CVE-2021-3156 | **yes** | high | real | 2026-12-11 | unset | 2026-12-11 |
 | `unrealircd-6.2.7-cve-2026-114713` | network-services | — | vuln | CVE-2026-114713 | **yes** | high | real | 2026-11-21 | custom-only | 2026-11-21 |
 | `activemq-5.11.1-fileserver-cve-2016-3088` | web-apps | — | vuln | CVE-2016-3088 | **yes** | critical | real | 2026-11-20 | scanner | 2026-11-21 |
 | `adminer-4.7.8-cve-2021-21311` | web-apps | — | vuln | CVE-2021-21311 | **yes** | high | real | 2026-11-20 | unset | 2026-11-21 |
@@ -162,6 +166,7 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `phpunit-5.6.2-cve-2017-9841` | web-apps | — | vuln | CVE-2017-9841 | **yes** | critical | real | 2026-11-20 | scanner | 2026-11-21 |
 | `pihole-4.3.2-cve-2020-8816` | web-apps | — | vuln | CVE-2020-8816 | **yes** | high | real | 2026-12-09 | custom-only | 2026-12-10 |
 | `playsms-1.4.2-cve-2020-8644` | web-apps | — | vuln | CVE-2020-8644 | **yes** | critical | real | 2026-12-10 | unset | 2026-12-10 |
+| `primefaces-5.3-cve-2017-1000486` | web-apps | — | vuln | CVE-2017-1000486 | **yes** | critical | real | 2026-12-11 | unset | 2026-12-11 |
 | `projectsend-r1605-cve-2024-11680` | web-apps | — | vuln | CVE-2024-11680 | **yes** | critical | real | 2026-12-10 | scanner | 2026-12-10 |
 | `rails-4.0.4-cve-2014-0130` | web-apps | — | vuln | CVE-2014-0130 | **yes** | high | real | 2026-12-10 | custom-only | 2026-12-10 |
 | `rails-4.2.5-cve-2016-0752` | web-apps | — | vuln | CVE-2016-0752 | **yes** | high | real | 2026-12-10 | custom-only | 2026-12-10 |
@@ -181,6 +186,7 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `ruby-3.4.12-rails-cve-2026-132825` | web-apps | `ruby2shell` · ruby-3-4 | vuln | CVE-2026-132825 | no | critical | real | 2026-11-20 | unset | 2026-11-19 |
 | `salt-3002-api-cve-2020-16846` | web-apps | — | vuln | CVE-2020-16846, CVE-2020-25592 | **yes** | critical | real | 2026-11-21 | scanner | 2026-11-21 |
 | `scadabr-r2-cve-2021-26828` | web-apps | — | vuln | CVE-2021-26828 | **yes** | high | real | 2026-12-10 | custom-only | 2026-12-10 |
+| `seam-2.2.0-booking-cve-2010-1871` | web-apps | — | vuln | CVE-2010-1871 | **yes** | high | real | 2026-12-11 | unset | 2026-12-11 |
 | `solr-8.1.1-cve-2019-0193` | web-apps | — | vuln | CVE-2019-0193 | **yes** | high | real | 2026-11-20 | unset | 2026-11-21 |
 | `solr-8.11.0-log4j-cve-2021-44228` | web-apps | — | vuln | CVE-2021-44228 | **yes** | critical | real | 2026-11-21 | scanner | 2026-11-21 |
 | `solr-8.3.0-cve-2019-17558` | web-apps | — | vuln | CVE-2019-17558 | **yes** | high | real | 2026-11-20 | scanner | 2026-11-21 |
@@ -237,6 +243,7 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `bash-4.3.26-cgi-cve-2014-6278` | web-servers | — | vuln | CVE-2014-6278 | **yes** | critical | real | 2026-12-10 | custom-only | 2026-12-10 |
 | `goahead-3.6.4-cve-2017-17562` | web-servers | — | vuln | CVE-2017-17562 | **yes** | high | real | 2026-11-21 | scanner | 2026-11-21 |
 | `hfs-3.2.0-cve-2026-61500` | web-servers | — | vuln | CVE-2026-61500 | **yes** | critical | real | 2026-12-10 | scanner | 2026-12-10 |
+| `jboss-5.1.0-console-cve-2010-0738` | web-servers | — | vuln, misconfig | CVE-2010-0738, CVE-2010-1428 | **yes** | high | real | 2026-12-11 | unset | 2026-12-11 |
 | `jboss-as-6.1.0-http-invoker-cve-2017-12149` | web-servers | — | vuln | CVE-2017-12149 | **yes** | critical | real | 2026-11-21 | unset | 2026-11-21 |
 | `nginx-1.25.2-http2-cve-2023-44487` | web-servers | — | vuln | CVE-2023-44487 | **yes** | high | real | 2026-12-11 | custom-only | 2026-12-11 |
 | `nginx-emudhra-compromised-ca-exposure` | web-servers | — | exposure | VS-EXPOSED-EMUDHRA-CA | no | medium | real | 2026-11-21 | scanner | 2026-11-21 |
