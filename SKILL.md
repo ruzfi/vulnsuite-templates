@@ -149,7 +149,7 @@ metadata:
   # group: <family>                  # variant group: same vuln, many members (see below); shared handle
   # primary: true                    # on exactly ONE member of the group — the canonical one
   # variant: <discriminator>         # this member's label in the group, unique (e.g. version-upgrade, alpine-3-24)
-  tags: [<product>, <class>]         # add `runtime` for a language-runtime flaw
+  tags: [<product>, <class>]         # add `runtime` for a language-runtime flaw; `heavy` for an image over ~1 GB compressed, a VM, or a first build/boot over ~10 min
   references: [<advisory>, <fix>]
   maintainer: <you>
   added: "YYYY-MM-DD"
