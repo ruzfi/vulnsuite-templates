@@ -2,7 +2,7 @@
 
 # Catalog
 
-234 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
+235 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
 
 KEV is derived from `data/cisa-kev.txt` (CISA Known Exploited Vulnerabilities), refreshed by the cisa-kev-sync workflow; `?` means the catalog has not been synced yet.
 
@@ -96,8 +96,8 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `imagemagick-6.9.3-10-cve-2016-3715` | web-apps | — | vuln | CVE-2016-3715 | **yes** | high | real | 2026-12-10 | custom-only | 2026-12-10 |
 | `imagemagick-6.9.3-10-cve-2016-3718` | web-apps | — | vuln | CVE-2016-3718 | **yes** | medium | real | 2026-12-10 | custom-only | 2026-12-10 |
 | `imagemagick-6.9.3-9-cve-2016-3714` | web-apps | — | vuln | CVE-2016-3714 | **yes** | high | real | 2026-11-20 | custom-only | 2026-11-21 |
-| `openjdk-17.0.21-cve-2026-114938-version-upgrade-patch` | web-apps | `java4shell` · version-upgrade ★ | vuln | CVE-2026-114938 | no | critical | real | **no** | custom-only | 2026-11-19 |
-| `openjdk-17.0.21-cve-2026-114938-workaround-patch` | web-apps | `java4shell` · workaround | vuln | CVE-2026-114938 | no | critical | real | **no** | custom-only | 2026-11-19 |
+| `openjdk-17.0.21-cve-2026-114938-version-upgrade-patch` | web-apps | `java4shell` · version-upgrade ★ | vuln | CVE-2026-114938 | no | critical | real | 2026-12-10 | custom-only | 2026-11-19 |
+| `openjdk-17.0.21-cve-2026-114938-workaround-patch` | web-apps | `java4shell` · workaround | vuln | CVE-2026-114938 | no | critical | real | 2026-12-10 | custom-only | 2026-11-19 |
 | `jenkins-2.153-cve-2018-1000861` | web-apps | — | vuln | CVE-2018-1000861 | **yes** | critical | real | 2026-12-10 | unset | 2026-12-10 |
 | `jenkins-2.441-cve-2024-23897` | web-apps | — | vuln | CVE-2024-23897 | **yes** | critical | real | 2026-11-20 | scanner | 2026-11-20 |
 | `jenkins-2.56-cve-2017-1000353` | web-apps | — | vuln | CVE-2017-1000353 | **yes** | critical | real | 2026-12-10 | unset | 2026-12-10 |
@@ -126,6 +126,7 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `metabase-0.58.23-cve-2026-72898` | web-apps | — | vuln | CVE-2026-72898 | **yes** | critical | real | 2026-11-21 | unset | 2026-11-21 |
 | `mirth-connect-4.4.0-cve-2023-43208` | web-apps | — | vuln | CVE-2023-43208 | **yes** | critical | real | 2026-12-09 | unset | 2026-12-10 |
 | `mlflow-3.14.0-cve-2026-64849` | web-apps | — | vuln | CVE-2026-64849 | **yes** | critical | real | 2026-12-10 | unset | 2026-12-10 |
+| `monailabel-0.8.5-cve-2026-133968` | web-apps | — | vuln | CVE-2026-133968, GHSA-qc22-rmgc-vg94 | **yes** | critical | real | 2026-12-10 | scanner | 2026-12-10 |
 | `mongo-express-0.53.0-cve-2019-10758` | web-apps | — | vuln | CVE-2019-10758 | **yes** | critical | real | 2026-11-21 | scanner | 2026-11-21 |
 | `n8n-1.120.3-cve-2025-68613` | web-apps | — | vuln | CVE-2025-68613 | **yes** | critical | real | 2026-11-21 | scanner | 2026-11-21 |
 | `nextcloud-collabora-code-cve-2026-110447` | web-apps | — | vuln | CVE-2026-110447 | **yes** | critical | real | 2026-11-21 | scanner | 2026-11-21 |
