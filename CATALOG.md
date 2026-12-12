@@ -2,7 +2,7 @@
 
 # Catalog
 
-259 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
+260 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
 
 KEV is derived from `data/cisa-kev.txt` (CISA Known Exploited Vulnerabilities), refreshed by the cisa-kev-sync workflow; `?` means the catalog has not been synced yet.
 
@@ -265,6 +265,7 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `nginx-1.30.6-resolver-cve-2026-123634` | web-servers | `nginx2root-resolver` · stable-1-30 | vuln | CVE-2026-123634 | no | critical | real | 2026-11-20 | custom-only | 2026-11-20 |
 | `nostromo-1.9.6-cve-2019-16278` | web-servers | — | vuln | CVE-2019-16278 | **yes** | critical | real | 2026-12-09 | unset | 2026-12-10 |
 | `openssl-1.0.1f-heartbleed-cve-2014-0160` | web-servers | — | vuln | CVE-2014-0160 | **yes** | high | real | 2026-11-20 | scanner | 2026-11-21 |
+| `php-8.3.7-windows-cve-2024-4577` | web-servers | — | vuln | CVE-2024-4577 | **yes** | critical | real | 2026-12-12 | scanner | 2026-12-11 |
 | `tomcat-7.0.79-windows-cve-2017-12615` | web-servers | — | vuln | CVE-2017-12615 | **yes** | high | real | 2026-12-11 | custom-only | 2026-12-11 |
 | `tomcat-8.0.38-jmx-cve-2016-8735` | web-servers | — | vuln | CVE-2016-8735 | **yes** | critical | real | 2026-12-11 | unset | 2026-12-11 |
 | `tomcat-8.5.21-put-jsp-cve-2017-12617` | web-servers | — | vuln | CVE-2017-12617 | **yes** | high | real | 2026-11-20 | scanner | 2026-11-21 |
