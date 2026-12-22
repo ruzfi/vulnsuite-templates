@@ -19,10 +19,11 @@ misconfig-sweep — every misconfiguration-class target in the corpus. A single 
 
 Selectors: `-class misconfig`
 
-Members: **10** default, **10** with `-variants`.
+Members: **11** default, **11** with `-variants`.
 
 | Target | Category | Via | Default |
 | --- | --- | --- | --- |
+| `apache-activemq-6.1.1-cve-2024-32114` | web-apps | -class misconfig | ✓ |
 | `apache-airflow-1.10.10-cve-2020-13927` | web-apps | -class misconfig | ✓ |
 | `django-debug-enabled` | web-apps | -class misconfig | ✓ |
 | `flask-werkzeug-debugger` | web-apps | -class misconfig | ✓ |
@@ -61,7 +62,7 @@ nightly — broad nightly coverage set. Both shipped variant families plus every
 
 Selectors: `php2shell`, `sshole`, `-class misconfig`, `-class exposure`
 
-Members: **17** default, **27** with `-variants`.
+Members: **18** default, **28** with `-variants`.
 
 | Target | Category | Via | Default |
 | --- | --- | --- | --- |
@@ -77,6 +78,7 @@ Members: **17** default, **27** with `-variants`.
 | `openssh-9.9p2-alpine-3.21-cve-2026-123158` | network-services | `sshole` | `-variants` |
 | `openssh-10.0p1-alpine-3.22-cve-2026-123158` | network-services | `sshole` | `-variants` |
 | `openssh-10.2p1-alpine-3.23-cve-2026-123158` | network-services | `sshole` | `-variants` |
+| `apache-activemq-6.1.1-cve-2024-32114` | web-apps | -class misconfig | ✓ |
 | `apache-airflow-1.10.10-cve-2020-13927` | web-apps | -class misconfig | ✓ |
 | `django-debug-enabled` | web-apps | -class misconfig | ✓ |
 | `flask-werkzeug-debugger` | web-apps | -class misconfig | ✓ |

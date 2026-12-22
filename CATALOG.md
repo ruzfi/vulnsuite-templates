@@ -2,7 +2,7 @@
 
 # Catalog
 
-315 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
+320 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
 
 KEV is derived from `data/cisa-kev.txt` (CISA Known Exploited Vulnerabilities), refreshed by the cisa-kev-sync workflow; `?` means the catalog has not been synced yet.
 
@@ -19,6 +19,7 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `apache-hugegraph-1.3.0-cve-2024-43441` | databases | — | vuln | CVE-2024-43441 | no | critical | real | 2026-12-22 | scanner | 2026-12-22 |
 | `couchbase-server-5.5.1-cve-2020-9039` | databases | — | vuln | CVE-2020-9039 | no | critical | real | 2026-11-20 | scanner | 2026-10-28 |
 | `elasticsearch-1.4.2-cve-2015-1427-groovy-sandbox` | databases | — | vuln | CVE-2015-1427 | **yes** | critical | real | 2026-11-20 | scanner | 2026-11-21 |
+| `elasticsearch-1.4.4-cve-2015-3337` | databases | — | vuln | CVE-2015-3337 | no | medium | real | 2026-12-22 | scanner | 2026-12-22 |
 | `elasticsearch-cve-2014-3120-dynamic-scripting` | databases | — | vuln | CVE-2014-3120 | **yes** | high | real | 2026-11-20 | scanner | 2026-11-20 |
 | `h2-2.0.204-console-cve-2021-42392` | databases | — | vuln | CVE-2021-42392, GHSA-h376-j262-vhq6 | no | critical | real | 2026-12-22 | scanner | 2026-12-22 |
 | `influxdb-1.7.5-cve-2019-20933` | databases | — | vuln | CVE-2019-20933, GHSA-2rmp-fw5r-j5qv | no | critical | real | 2026-12-22 | custom-only | 2026-12-22 |
@@ -59,6 +60,8 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `activemq-5.11.1-fileserver-cve-2016-3088` | web-apps | — | vuln | CVE-2016-3088 | **yes** | critical | real | 2026-11-20 | scanner | 2026-11-21 |
 | `adminer-4.7.8-cve-2021-21311` | web-apps | — | vuln | CVE-2021-21311 | **yes** | high | real | 2026-11-20 | unset | 2026-11-21 |
 | `aiohttp-3.9.1-cve-2024-23334` | web-apps | — | vuln | CVE-2024-23334, GHSA-5h86-8mv2-jq9f | no | high | real | 2026-12-22 | scanner | 2026-12-22 |
+| `apache-activemq-5.17.3-jolokia-cve-2022-41678` | web-apps | — | vuln | CVE-2022-41678 | no | high | real | 2026-12-22 | custom-only | 2026-12-22 |
+| `apache-activemq-6.1.1-cve-2024-32114` | web-apps | — | vuln, misconfig | CVE-2024-32114 | no | high | real | 2026-12-22 | custom-only | 2026-12-22 |
 | `apache-activemq-6.2.2-jolokia-cve-2026-34197` | web-apps | — | vuln | CVE-2026-34197 | **yes** | high | real | 2026-11-21 | scanner | 2026-11-21 |
 | `apache-airflow-1.10.10-cve-2020-11978` | web-apps | — | vuln | CVE-2020-11978 | **yes** | high | real | 2026-11-21 | custom-only | 2026-11-21 |
 | `apache-airflow-1.10.10-cve-2020-13927` | web-apps | — | vuln, misconfig | CVE-2020-13927 | **yes** | critical | real | 2026-12-10 | scanner | 2026-12-10 |
@@ -142,8 +145,10 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `jenkins-2.56-cve-2017-1000353` | web-apps | — | vuln | CVE-2017-1000353 | **yes** | critical | real | 2026-12-10 | unset | 2026-12-10 |
 | `jenkins-script-security-1.53-cve-2019-1003029` | web-apps | — | vuln | CVE-2019-1003029 | **yes** | critical | real | 2026-11-21 | custom-only | 2026-11-21 |
 | `jenkins-workflow-cps-2.63-cve-2019-1003030` | web-apps | — | vuln | CVE-2019-1003030 | **yes** | critical | real | 2026-11-21 | scanner | 2026-11-21 |
+| `joomla-3.7.0-cve-2017-8917` | web-apps | — | vuln | CVE-2017-8917 | no | critical | real | 2026-12-22 | scanner | 2026-12-22 |
 | `joomla-4.2.7-cve-2023-23752` | web-apps | — | vuln | CVE-2023-23752 | **yes** | medium | real | 2026-11-21 | scanner | 2026-11-21 |
 | `kestra-1.0.44-cve-2026-49869` | web-apps | — | vuln | CVE-2026-49869, GHSA-5vc5-wxxq-3fjx | **yes** | critical | real | 2026-11-21 | scanner | 2026-12-22 |
+| `kibana-6.4.2-cve-2018-17246` | web-apps | — | vuln | CVE-2018-17246 | no | critical | real | 2026-12-22 | custom-only | 2026-12-22 |
 | `kibana-6.5.4-cve-2019-7609` | web-apps | — | vuln | CVE-2019-7609 | **yes** | critical | real | 2026-11-21 | unset | 2026-11-21 |
 | `langflow-1.10.0-cve-2026-9198` | web-apps | — | vuln | CVE-2026-9198, GHSA-5wm9-vgmg-cjv6 | **yes** | critical | real | 2026-12-09 | scanner | 2026-12-09 |
 | `langflow-1.2.0-cve-2025-3248` | web-apps | — | vuln | CVE-2025-3248 | **yes** | critical | real | 2026-11-20 | scanner | 2026-11-21 |
