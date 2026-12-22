@@ -2,7 +2,7 @@
 
 # Catalog
 
-321 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
+332 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
 
 KEV is derived from `data/cisa-kev.txt` (CISA Known Exploited Vulnerabilities), refreshed by the cisa-kev-sync workflow; `?` means the catalog has not been synced yet.
 
@@ -26,6 +26,7 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `minio-2023-03-13-cve-2023-28432` | databases | — | vuln | CVE-2023-28432 | **yes** | high | real | 2026-11-21 | scanner | 2026-11-21 |
 | `minio-2023-03-13-cve-2023-28434` | databases | — | vuln | CVE-2023-28434 | **yes** | high | real | 2026-11-21 | unset | 2026-11-21 |
 | `mongodb-8.2.2-cve-2025-14847` | databases | — | vuln | CVE-2025-14847 | **yes** | high | real | 2026-12-09 | scanner | 2026-12-09 |
+| `opentsdb-2.4.0-cve-2020-35476` | databases | — | vuln | CVE-2020-35476 | no | critical | real | 2026-12-22 | custom-only | 2026-12-22 |
 | `redis-debian-cve-2022-0543` | databases | — | vuln | CVE-2022-0543 | **yes** | critical | real | 2026-11-20 | scanner | 2026-11-21 |
 | `apache-activemq-5.17.5-cve-2023-46604` | network-services | — | vuln | CVE-2023-46604 | **yes** | critical | real | 2026-11-20 | scanner | 2026-11-21 |
 | `apache-rocketmq-5.1.0-cve-2023-33246` | network-services | — | vuln | CVE-2023-33246 | **yes** | critical | real | 2026-11-21 | scanner | 2026-11-21 |
@@ -57,6 +58,7 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `sudo-1.9.16p2-cve-2025-32463` | network-services | — | vuln | CVE-2025-32463 | **yes** | critical | real | 2026-12-11 | unset | 2026-12-11 |
 | `sudo-1.9.5p1-cve-2021-3156` | network-services | — | vuln | CVE-2021-3156 | **yes** | high | real | 2026-12-11 | unset | 2026-12-11 |
 | `unrealircd-6.2.7-cve-2026-114713` | network-services | — | vuln | CVE-2026-114713 | **yes** | high | real | 2026-11-21 | scanner | 2026-12-22 |
+| `vsftpd-2.3.4-cve-2011-2523` | network-services | — | vuln | CVE-2011-2523 | no | critical | real | 2026-12-22 | scanner | 2026-12-22 |
 | `activemq-5.11.1-fileserver-cve-2016-3088` | web-apps | — | vuln | CVE-2016-3088 | **yes** | critical | real | 2026-11-20 | scanner | 2026-11-21 |
 | `adminer-4.7.8-cve-2021-21311` | web-apps | — | vuln | CVE-2021-21311 | **yes** | high | real | 2026-11-20 | unset | 2026-11-21 |
 | `aiohttp-3.9.1-cve-2024-23334` | web-apps | — | vuln | CVE-2024-23334, GHSA-5h86-8mv2-jq9f | no | high | real | 2026-12-22 | scanner | 2026-12-22 |
@@ -67,6 +69,9 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `apache-airflow-1.10.10-cve-2020-13927` | web-apps | — | vuln, misconfig | CVE-2020-13927 | **yes** | critical | real | 2026-12-10 | scanner | 2026-12-10 |
 | `apache-airflow-1.10.12-cve-2020-17526` | web-apps | — | vuln, weak-crypto | CVE-2020-17526 | no | high | real | 2026-12-22 | custom-only | 2026-12-22 |
 | `apache-axis-1.4.1-snapshot-cve-2026-90436` | web-apps | — | vuln | CVE-2026-90436 | **yes** | critical | real | 2026-11-21 | custom-only | 2026-11-21 |
+| `apache-druid-0.20.0-cve-2021-25646` | web-apps | — | vuln | CVE-2021-25646 | no | high | real | 2026-12-22 | scanner | 2026-12-22 |
+| `apache-dubbo-2.7.3-cve-2019-17564` | web-apps | — | vuln | CVE-2019-17564 | no | critical | real | 2026-12-22 | scanner | 2026-12-22 |
+| `apache-flink-1.11.2-cve-2020-17518` | web-apps | — | vuln | CVE-2020-17518 | no | high | real | 2026-12-22 | scanner | 2026-12-22 |
 | `apache-flink-1.11.2-cve-2020-17519` | web-apps | — | vuln | CVE-2020-17519 | **yes** | critical | real | 2026-11-20 | scanner | 2026-11-20 |
 | `apache-kylin-3.0.1-cve-2020-1956` | web-apps | — | vuln | CVE-2020-1956 | **yes** | high | real | 2026-12-22 | scanner | 2026-12-22 |
 | `apache-ofbiz-18.12.09-cve-2023-49070` | web-apps | — | vuln | CVE-2023-49070 | no | critical | real | 2026-12-22 | scanner | 2026-12-22 |
@@ -77,14 +82,17 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `apache-roller-6.1.5-cve-2026-129448` | web-apps | — | vuln | CVE-2026-129448, CVE-2026-82384 | **yes** | critical | real | 2026-11-22 | scanner | 2026-12-22 |
 | `apache-shiro-1.2.4-cve-2016-4437` | web-apps | — | vuln | CVE-2016-4437 | **yes** | critical | real | 2026-11-21 | scanner | 2026-11-21 |
 | `apache-shiro-1.5.1-cve-2020-1957` | web-apps | — | vuln | CVE-2020-1957 | no | critical | real | 2026-12-22 | custom-only | 2026-12-22 |
+| `apache-skywalking-6.6.0-cve-2020-9483` | web-apps | — | vuln | CVE-2020-9483 | no | high | real | 2026-12-22 | scanner | 2026-12-22 |
 | `apache-spark-3.2.1-cve-2022-33891` | web-apps | — | vuln | CVE-2022-33891 | **yes** | high | real | 2026-11-21 | unset | 2026-11-21 |
 | `apache-superset-2.0.1-cve-2023-27524` | web-apps | — | vuln | CVE-2023-27524 | **yes** | high | real | 2026-11-21 | unset | 2026-11-21 |
+| `apache-unomi-1.5.1-cve-2020-13942` | web-apps | — | vuln | CVE-2020-13942 | no | critical | real | 2026-12-22 | custom-only | 2026-12-22 |
 | `apisix-2.12.0-cve-2022-24112` | web-apps | — | vuln | CVE-2022-24112 | **yes** | critical | real | 2026-11-21 | unset | 2026-11-21 |
 | `apisix-dashboard-2.9.0-cve-2021-45232` | web-apps | — | vuln | CVE-2021-45232 | no | critical | real | 2026-12-22 | scanner | 2026-12-22 |
 | `cacti-1.2.22-cve-2022-46169` | web-apps | — | vuln | CVE-2022-46169 | **yes** | critical | real | 2026-11-21 | unset | 2026-11-21 |
 | `cacti-1.2.24-cve-2023-39361` | web-apps | — | vuln | CVE-2023-39361 | no | critical | real | 2026-12-22 | scanner | 2026-12-22 |
 | `cacti-1.2.28-cve-2025-24367` | web-apps | — | vuln | CVE-2025-24367 | no | high | real | 2026-12-22 | custom-only | 2026-12-22 |
 | `cmsms-2.2.9.1-cve-2019-9053` | web-apps | — | vuln | CVE-2019-9053 | no | high | real | 2026-12-22 | custom-only | 2026-12-22 |
+| `cockpit-0.11.1-cve-2020-35846` | web-apps | — | vuln | CVE-2020-35846, CVE-2020-35847 | no | critical | real | 2026-12-22 | scanner | 2026-12-22 |
 | `craftcms-4.4.14-cve-2023-41892` | web-apps | — | vuln | CVE-2023-41892, GHSA-4w8r-3xrw-v25g | no | critical | real | 2026-12-22 | scanner | 2026-12-22 |
 | `craftcms-5.5.1.1-cve-2024-56145` | web-apps | — | vuln | CVE-2024-56145 | **yes** | critical | real | 2026-11-21 | scanner | 2026-11-21 |
 | `craftcms-5.5.7-cve-2025-23209` | web-apps | — | vuln | CVE-2025-23209 | **yes** | high | real | 2026-12-10 | custom-only | 2026-12-10 |
@@ -123,6 +131,7 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `gitlab-16.7.0-cve-2023-7028` | web-apps | — | vuln | CVE-2023-7028 | **yes** | critical | real | 2026-11-21 | unset | 2026-11-21 |
 | `gitlab-19.1.7-cve-2026-85706` | web-apps | — | vuln | CVE-2026-85706 | **yes** | critical | real | 2026-11-21 | scanner | 2026-11-21 |
 | `gitlab-19.4.1-cve-2026-97229` | web-apps | — | vuln | CVE-2026-97229 | **yes** | critical | real | 2026-11-21 | unset | 2026-11-21 |
+| `gitlist-0.6.0-cve-2018-1000533` | web-apps | — | vuln | CVE-2018-1000533 | no | critical | real | 2026-12-22 | scanner | 2026-12-22 |
 | `glpi-10.0.2-cve-2022-35914` | web-apps | — | vuln | CVE-2022-35914 | **yes** | critical | real | 2026-12-10 | unset | 2026-12-10 |
 | `gogs-0.13.3-cve-2025-8110` | web-apps | — | vuln | CVE-2025-8110 | **yes** | high | real | 2026-12-10 | unset | 2026-12-10 |
 | `golang-1.27.2-cve-2026-111943-emudhra-compromised-ca` | web-apps | — | vuln | CVE-2026-111943 | no | medium | real | 2026-11-21 | custom-only | 2026-11-21 |
@@ -147,6 +156,7 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `jenkins-workflow-cps-2.63-cve-2019-1003030` | web-apps | — | vuln | CVE-2019-1003030 | **yes** | critical | real | 2026-11-21 | scanner | 2026-11-21 |
 | `joomla-3.7.0-cve-2017-8917` | web-apps | — | vuln | CVE-2017-8917 | no | critical | real | 2026-12-22 | scanner | 2026-12-22 |
 | `joomla-4.2.7-cve-2023-23752` | web-apps | — | vuln | CVE-2023-23752 | **yes** | medium | real | 2026-11-21 | scanner | 2026-11-21 |
+| `kafka-ui-0.7.1-cve-2023-52251` | web-apps | — | vuln | CVE-2023-52251 | no | high | real | 2026-12-22 | custom-only | 2026-12-22 |
 | `kestra-1.0.44-cve-2026-49869` | web-apps | — | vuln | CVE-2026-49869, GHSA-5vc5-wxxq-3fjx | **yes** | critical | real | 2026-11-21 | scanner | 2026-12-22 |
 | `kibana-6.4.2-cve-2018-17246` | web-apps | — | vuln | CVE-2018-17246 | no | critical | real | 2026-12-22 | custom-only | 2026-12-22 |
 | `kibana-6.5.4-cve-2019-7609` | web-apps | — | vuln | CVE-2019-7609 | **yes** | critical | real | 2026-11-21 | unset | 2026-11-21 |
@@ -242,6 +252,7 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `solr-8.1.1-cve-2019-0193` | web-apps | — | vuln | CVE-2019-0193 | **yes** | high | real | 2026-11-20 | unset | 2026-11-21 |
 | `solr-8.11.0-log4j-cve-2021-44228` | web-apps | — | vuln | CVE-2021-44228 | **yes** | critical | real | 2026-11-21 | scanner | 2026-11-21 |
 | `solr-8.3.0-cve-2019-17558` | web-apps | — | vuln | CVE-2019-17558 | **yes** | high | real | 2026-11-20 | scanner | 2026-11-21 |
+| `solr-8.8.1-cve-2021-27905` | web-apps | — | vuln | CVE-2021-27905 | no | critical | real | 2026-12-22 | custom-only | 2026-12-22 |
 | `spreadsheet-parseexcel-0.65-cve-2023-7101` | web-apps | — | vuln | CVE-2023-7101 | **yes** | high | real | 2026-11-21 | custom-only | 2026-11-21 |
 | `spring-boot-actuator-env-exposure` | web-apps | — | exposure | VS-EXPOSED-SPRING-ENV | no | medium | real | 2026-11-20 | scanner | 2026-11-21 |
 | `spring-boot-jolokia-exposure` | web-apps | — | misconfig | VS-EXPOSED-JOLOKIA | no | high | real | 2026-11-20 | scanner | 2026-11-21 |
