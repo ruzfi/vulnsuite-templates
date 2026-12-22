@@ -2,7 +2,7 @@
 
 # Catalog
 
-312 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
+314 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
 
 KEV is derived from `data/cisa-kev.txt` (CISA Known Exploited Vulnerabilities), refreshed by the cisa-kev-sync workflow; `?` means the catalog has not been synced yet.
 
@@ -231,6 +231,7 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `salt-3002-api-cve-2020-16846` | web-apps | — | vuln | CVE-2020-16846, CVE-2020-25592 | **yes** | critical | real | 2026-11-21 | scanner | 2026-11-21 |
 | `scadabr-r2-cve-2021-26828` | web-apps | — | vuln | CVE-2021-26828 | **yes** | high | real | 2026-12-10 | custom-only | 2026-12-10 |
 | `seam-2.2.0-booking-cve-2010-1871` | web-apps | — | vuln | CVE-2010-1871 | **yes** | high | real | 2026-12-11 | unset | 2026-12-11 |
+| `solr-7.0.1-cve-2017-12629` | web-apps | — | vuln | CVE-2017-12629 | no | critical | real | 2026-12-22 | scanner | 2026-12-22 |
 | `solr-8.1.1-cve-2019-0193` | web-apps | — | vuln | CVE-2019-0193 | **yes** | high | real | 2026-11-20 | unset | 2026-11-21 |
 | `solr-8.11.0-log4j-cve-2021-44228` | web-apps | — | vuln | CVE-2021-44228 | **yes** | critical | real | 2026-11-21 | scanner | 2026-11-21 |
 | `solr-8.3.0-cve-2019-17558` | web-apps | — | vuln | CVE-2019-17558 | **yes** | high | real | 2026-11-20 | scanner | 2026-11-21 |
@@ -257,6 +258,7 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `supervisor-3.3.2-cve-2017-11610` | web-apps | — | vuln | CVE-2017-11610, GHSA-x7c8-4x3h-874w | no | high | real | 2026-12-22 | scanner | 2026-12-22 |
 | `systeminformation-5.3.0-cve-2021-21315` | web-apps | — | vuln | CVE-2021-21315, GHSA-2m8v-572m-ff2v | **yes** | high | real | 2026-11-21 | scanner | 2026-11-21 |
 | `thinkphp-5.0.22-cve-2019-9082` | web-apps | — | vuln | CVE-2019-9082 | **yes** | critical | real | 2026-12-09 | scanner | 2026-12-10 |
+| `tiki-21.1-cve-2020-15906` | web-apps | — | vuln | CVE-2020-15906 | no | critical | real | 2026-12-22 | scanner | 2026-12-22 |
 | `typo3-13.4.39-cve-2026-125160` | web-apps | — | vuln | CVE-2026-125160 | **yes** | medium | real | 2026-12-10 | custom-only | 2026-12-10 |
 | `vite-6.2.2-cve-2025-30208` | web-apps | — | vuln | CVE-2025-30208, GHSA-x574-m823-4x7w | no | medium | real | 2026-12-22 | scanner | 2026-12-22 |
 | `vite-6.2.3-cve-2025-31125` | web-apps | — | vuln | CVE-2025-31125, GHSA-4r4m-qw57-chr8 | **yes** | medium | real | 2026-12-09 | scanner | 2026-12-10 |
