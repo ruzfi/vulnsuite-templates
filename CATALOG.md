@@ -2,7 +2,7 @@
 
 # Catalog
 
-277 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
+278 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
 
 KEV is derived from `data/cisa-kev.txt` (CISA Known Exploited Vulnerabilities), refreshed by the cisa-kev-sync workflow; `?` means the catalog has not been synced yet.
 
@@ -12,6 +12,7 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 
 | Target | Category | Group | Class | CVEs | KEV | Severity | Fidelity | Verified | Detection | Updated |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `apache-couchdb-2.1.0-cve-2017-12635` | databases | — | vuln | CVE-2017-12635 | no | critical | real | 2026-12-22 | custom-only | 2026-12-22 |
 | `apache-couchdb-3.0.0-cve-2020-1955` | databases | — | vuln | CVE-2020-1955 | no | critical | real | 2026-11-20 | scanner | 2026-11-17 |
 | `apache-couchdb-3.2.1-cve-2022-24706` | databases | — | vuln | CVE-2022-24706 | **yes** | critical | real | 2026-11-21 | unset | 2026-11-21 |
 | `apache-hugegraph-1.2.0-cve-2024-27348` | databases | — | vuln | CVE-2024-27348 | **yes** | critical | real | 2026-11-21 | unset | 2026-11-21 |
