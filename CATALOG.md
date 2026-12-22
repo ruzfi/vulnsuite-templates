@@ -2,7 +2,7 @@
 
 # Catalog
 
-281 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
+282 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
 
 KEV is derived from `data/cisa-kev.txt` (CISA Known Exploited Vulnerabilities), refreshed by the cisa-kev-sync workflow; `?` means the catalog has not been synced yet.
 
@@ -19,6 +19,7 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `couchbase-server-5.5.1-cve-2020-9039` | databases | — | vuln | CVE-2020-9039 | no | critical | real | 2026-11-20 | scanner | 2026-10-28 |
 | `elasticsearch-1.4.2-cve-2015-1427-groovy-sandbox` | databases | — | vuln | CVE-2015-1427 | **yes** | critical | real | 2026-11-20 | scanner | 2026-11-21 |
 | `elasticsearch-cve-2014-3120-dynamic-scripting` | databases | — | vuln | CVE-2014-3120 | **yes** | high | real | 2026-11-20 | scanner | 2026-11-20 |
+| `h2-2.0.204-console-cve-2021-42392` | databases | — | vuln | CVE-2021-42392, GHSA-h376-j262-vhq6 | no | critical | real | 2026-12-22 | scanner | 2026-12-22 |
 | `influxdb-1.7.5-cve-2019-20933` | databases | — | vuln | CVE-2019-20933, GHSA-2rmp-fw5r-j5qv | no | critical | real | 2026-12-22 | custom-only | 2026-12-22 |
 | `minio-2023-03-13-cve-2023-28432` | databases | — | vuln | CVE-2023-28432 | **yes** | high | real | 2026-11-21 | scanner | 2026-11-21 |
 | `minio-2023-03-13-cve-2023-28434` | databases | — | vuln | CVE-2023-28434 | **yes** | high | real | 2026-11-21 | unset | 2026-11-21 |
