@@ -2,7 +2,7 @@
 
 # Catalog
 
-301 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
+302 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
 
 KEV is derived from `data/cisa-kev.txt` (CISA Known Exploited Vulnerabilities), refreshed by the cisa-kev-sync workflow; `?` means the catalog has not been synced yet.
 
@@ -197,6 +197,7 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `php-8.2-cve-2026-109618-multipart-rce-workaround-patch` | web-apps | `php2shell` · workaround | vuln | CVE-2026-109618, CVE-2026-109619 | **yes** | critical | real | 2026-11-21 | scanner | 2026-11-21 |
 | `phpmailer-5.2.17-cve-2016-10033` | web-apps | — | vuln | CVE-2016-10033 | **yes** | critical | real | 2026-12-09 | unset | 2026-12-10 |
 | `phpmyadmin-2.11.9.4-cve-2009-1151` | web-apps | — | vuln | CVE-2009-1151 | **yes** | critical | real | 2026-12-10 | unset | 2026-12-10 |
+| `phpmyadmin-4.8.1-cve-2018-12613` | web-apps | — | vuln | CVE-2018-12613 | no | high | real | 2026-12-22 | custom-only | 2026-12-22 |
 | `phpunit-5.6.2-cve-2017-9841` | web-apps | — | vuln | CVE-2017-9841 | **yes** | critical | real | 2026-11-20 | scanner | 2026-11-21 |
 | `pihole-4.3.2-cve-2020-8816` | web-apps | — | vuln | CVE-2020-8816 | **yes** | high | real | 2026-12-09 | custom-only | 2026-12-10 |
 | `playsms-1.4.2-cve-2020-8644` | web-apps | — | vuln | CVE-2020-8644 | **yes** | critical | real | 2026-12-10 | unset | 2026-12-10 |
