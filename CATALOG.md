@@ -2,7 +2,7 @@
 
 # Catalog
 
-289 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
+292 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
 
 KEV is derived from `data/cisa-kev.txt` (CISA Known Exploited Vulnerabilities), refreshed by the cisa-kev-sync workflow; `?` means the catalog has not been synced yet.
 
@@ -35,6 +35,7 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `exim-4.92.2-cve-2019-16928` | network-services | — | vuln | CVE-2019-16928 | **yes** | critical | real | 2026-12-10 | unset | 2026-12-10 |
 | `freeswitch-1.11.2-cve-2026-116779` | network-services | — | vuln | CVE-2026-116779 | **yes** | critical | real | 2026-12-10 | unset | 2026-12-10 |
 | `inetutils-2.7-telnetd-cve-2026-24061` | network-services | — | vuln | CVE-2026-24061 | **yes** | critical | real | 2026-11-20 | unset | 2026-11-21 |
+| `libssh-0.8.3-cve-2018-10933` | network-services | — | vuln | CVE-2018-10933 | no | critical | real | 2026-12-22 | custom-only | 2026-12-22 |
 | `omi-1.6.8-0-cve-2021-38647` | network-services | — | vuln | CVE-2021-38647 | **yes** | critical | real | 2026-12-10 | unset | 2026-12-10 |
 | `opensmtpd-6.6.1p1-cve-2020-7247` | network-services | — | vuln | CVE-2020-7247 | **yes** | critical | real | 2026-11-21 | unset | 2026-11-21 |
 | `openssh-7.7p1-cve-2018-15473` | network-services | — | vuln | CVE-2018-15473 | no | medium | real | 2026-11-21 | custom-only | 2026-11-21 |
@@ -112,6 +113,7 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `golang-1.27.2-cve-2026-111943-emudhra-compromised-ca` | web-apps | — | vuln | CVE-2026-111943 | no | medium | real | 2026-11-21 | custom-only | 2026-11-21 |
 | `gpustack-2.1.2-cve-2026-102895` | web-apps | — | vuln | CVE-2026-102895, GHSA-gj9m-f8ph-pmhr | **yes** | critical | real | 2026-11-21 | scanner | 2026-12-22 |
 | `gradio-4.12.0-cve-2024-1561` | web-apps | — | vuln | CVE-2024-1561, GHSA-g9cj-cfpp-4g2x | no | high | real | 2026-12-22 | scanner | 2026-12-22 |
+| `grafana-11.2.1-cve-2024-9264` | web-apps | — | vuln | CVE-2024-9264, GHSA-q99m-qcv4-fpm7 | no | critical | real | 2026-12-22 | scanner | 2026-12-22 |
 | `grafana-8.1.5-cve-2021-39226` | web-apps | — | vuln | CVE-2021-39226, GHSA-69j6-29vr-p3j9 | **yes** | high | real | 2026-12-09 | scanner | 2026-12-09 |
 | `grafana-8.3.0-cve-2021-43798` | web-apps | — | vuln | CVE-2021-43798 | **yes** | high | real | 2026-11-20 | scanner | 2026-09-29 |
 | `graphql-introspection-enabled` | web-apps | — | misconfig | VS-MISCONF-GQL-INTRO | no | low | real | 2026-11-20 | custom-only | 2026-09-29 |
@@ -181,6 +183,7 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `pear-archive-tar-1.4.10-cve-2020-28949` | web-apps | — | vuln | CVE-2020-28949, CVE-2020-28948 | **yes** | high | real | 2026-11-21 | custom-only | 2026-11-21 |
 | `pear-archive-tar-1.4.11-cve-2020-36193` | web-apps | — | vuln | CVE-2020-36193 | **yes** | high | real | 2026-11-21 | custom-only | 2026-11-21 |
 | `pgadmin4-6.16-cve-2022-4223` | web-apps | — | vuln | CVE-2022-4223 | no | high | real | 2026-12-22 | custom-only | 2026-12-22 |
+| `pgadmin4-7.6-cve-2023-5002` | web-apps | — | vuln | CVE-2023-5002 | no | high | real | 2026-12-22 | custom-only | 2026-12-22 |
 | `php-5.4.1-cgi-cve-2012-1823` | web-apps | — | vuln | CVE-2012-1823 | **yes** | critical | real | 2026-11-20 | unset | 2026-11-21 |
 | `php-7.2.23-fpm-cve-2019-11043` | web-apps | — | vuln | CVE-2019-11043 | **yes** | high | real | 2026-11-20 | scanner | 2026-11-21 |
 | `php-fpm-status-exposure` | web-apps | — | exposure | VS-EXPOSED-PHPFPM-STATUS | no | low | real | 2026-11-21 | scanner | 2026-11-21 |
