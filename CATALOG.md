@@ -2,7 +2,7 @@
 
 # Catalog
 
-302 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
+303 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
 
 KEV is derived from `data/cisa-kev.txt` (CISA Known Exploited Vulnerabilities), refreshed by the cisa-kev-sync workflow; `?` means the catalog has not been synced yet.
 
@@ -65,6 +65,7 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `apache-axis-1.4.1-snapshot-cve-2026-90436` | web-apps | — | vuln | CVE-2026-90436 | **yes** | critical | real | 2026-11-21 | custom-only | 2026-11-21 |
 | `apache-flink-1.11.2-cve-2020-17519` | web-apps | — | vuln | CVE-2020-17519 | **yes** | critical | real | 2026-11-20 | scanner | 2026-11-20 |
 | `apache-kylin-3.0.1-cve-2020-1956` | web-apps | — | vuln | CVE-2020-1956 | **yes** | high | real | 2026-12-22 | scanner | 2026-12-22 |
+| `apache-ofbiz-18.12.10-cve-2023-51467` | web-apps | — | vuln | CVE-2023-51467 | no | critical | real | 2026-12-22 | scanner | 2026-12-22 |
 | `apache-ofbiz-18.12.12-cve-2024-32113` | web-apps | — | vuln | CVE-2024-32113 | **yes** | critical | real | 2026-12-22 | scanner | 2026-12-22 |
 | `apache-ofbiz-18.12.14-cve-2024-38856` | web-apps | — | vuln | CVE-2024-38856 | **yes** | high | real | 2026-11-21 | scanner | 2026-11-21 |
 | `apache-ofbiz-18.12.15-cve-2024-45195` | web-apps | — | vuln | CVE-2024-45195 | **yes** | critical | real | 2026-12-22 | custom-only | 2026-12-22 |
