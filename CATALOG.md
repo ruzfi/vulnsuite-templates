@@ -2,7 +2,7 @@
 
 # Catalog
 
-308 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
+309 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
 
 KEV is derived from `data/cisa-kev.txt` (CISA Known Exploited Vulnerabilities), refreshed by the cisa-kev-sync workflow; `?` means the catalog has not been synced yet.
 
@@ -280,6 +280,7 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `zabbix-5.4.8-cve-2022-23134` | web-apps | — | vuln | CVE-2022-23134 | **yes** | medium | real | 2026-12-10 | scanner | 2026-12-10 |
 | `zammad-6.5.4-cve-2026-102489` | web-apps | — | vuln | CVE-2026-102489 | **yes** | critical | real | 2026-12-10 | scanner | 2026-12-10 |
 | `zk-9.6.0.1-cve-2022-36537` | web-apps | — | vuln | CVE-2022-36537 | **yes** | high | real | 2026-12-10 | unset | 2026-12-10 |
+| `apache-httpd-2.4.29-cve-2017-15715` | web-servers | — | vuln | CVE-2017-15715 | no | high | real | 2026-12-22 | custom-only | 2026-12-22 |
 | `apache-httpd-2.4.48-cve-2021-40438` | web-servers | — | vuln | CVE-2021-40438 | **yes** | critical | real | 2026-12-10 | scanner | 2026-12-10 |
 | `apache-httpd-2.4.49-cve-2021-41773` | web-servers | — | vuln | CVE-2021-41773 | **yes** | high | real | 2026-11-20 | scanner | 2026-11-20 |
 | `apache-httpd-2.4.50-cve-2021-42013` | web-servers | — | vuln | CVE-2021-42013 | **yes** | critical | real | 2026-11-20 | scanner | 2026-11-20 |
