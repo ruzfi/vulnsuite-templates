@@ -2,7 +2,7 @@
 
 # Catalog
 
-285 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
+286 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
 
 KEV is derived from `data/cisa-kev.txt` (CISA Known Exploited Vulnerabilities), refreshed by the cisa-kev-sync workflow; `?` means the catalog has not been synced yet.
 
@@ -77,6 +77,7 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `craftcms-5.6.16-cve-2025-32432` | web-apps | — | vuln | CVE-2025-32432 | **yes** | critical | real | 2026-11-21 | scanner | 2026-11-21 |
 | `craftcms-5.7.4-cve-2025-35939` | web-apps | — | vuln | CVE-2025-35939 | **yes** | medium | real | 2026-12-10 | custom-only | 2026-12-10 |
 | `cyberpanel-2.3.6-cve-2024-51567` | web-apps | — | vuln | CVE-2024-51567, CVE-2024-51378 | **yes** | critical | real | 2026-12-11 | scanner | 2026-12-11 |
+| `django-3.2.4-cve-2021-35042` | web-apps | — | vuln | CVE-2021-35042 | no | critical | real | 2026-12-22 | scanner | 2026-12-22 |
 | `django-debug-enabled` | web-apps | — | misconfig | VS-MISCONF-DJANGO-DEBUG | no | medium | real | 2026-11-21 | scanner | 2026-11-21 |
 | `dotcms-22.02-cve-2022-26352` | web-apps | — | vuln | CVE-2022-26352 | **yes** | critical | real | 2026-12-09 | scanner | 2026-12-10 |
 | `drupal-11.3.21-cve-2026-132165` | web-apps | — | vuln | CVE-2026-132165 | **yes** | critical | real | 2026-12-10 | custom-only | 2026-12-10 |
