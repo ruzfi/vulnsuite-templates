@@ -2,7 +2,7 @@
 
 # Catalog
 
-274 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
+275 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
 
 KEV is derived from `data/cisa-kev.txt` (CISA Known Exploited Vulnerabilities), refreshed by the cisa-kev-sync workflow; `?` means the catalog has not been synced yet.
 
@@ -227,6 +227,7 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `struts2-2.3.31-cve-2017-5638` | web-apps | — | vuln | CVE-2017-5638 | **yes** | critical | real | 2026-11-21 | scanner | 2026-11-21 |
 | `struts2-2.3.34-cve-2018-11776` | web-apps | — | vuln | CVE-2018-11776 | **yes** | high | real | 2026-11-21 | scanner | 2026-11-21 |
 | `struts2-2.5.25-cve-2020-17530` | web-apps | — | vuln | CVE-2020-17530 | **yes** | critical | real | 2026-11-21 | scanner | 2026-11-21 |
+| `supervisor-3.3.2-cve-2017-11610` | web-apps | — | vuln | CVE-2017-11610, GHSA-x7c8-4x3h-874w | no | high | real | 2026-12-22 | scanner | 2026-12-22 |
 | `systeminformation-5.3.0-cve-2021-21315` | web-apps | — | vuln | CVE-2021-21315, GHSA-2m8v-572m-ff2v | **yes** | high | real | 2026-11-21 | scanner | 2026-11-21 |
 | `thinkphp-5.0.22-cve-2019-9082` | web-apps | — | vuln | CVE-2019-9082 | **yes** | critical | real | 2026-12-09 | scanner | 2026-12-10 |
 | `typo3-13.4.39-cve-2026-125160` | web-apps | — | vuln | CVE-2026-125160 | **yes** | medium | real | 2026-12-10 | custom-only | 2026-12-10 |
