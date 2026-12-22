@@ -2,7 +2,7 @@
 
 # Catalog
 
-294 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
+295 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
 
 KEV is derived from `data/cisa-kev.txt` (CISA Known Exploited Vulnerabilities), refreshed by the cisa-kev-sync workflow; `?` means the catalog has not been synced yet.
 
@@ -70,6 +70,7 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `apache-ofbiz-18.12.15-cve-2024-45195` | web-apps | — | vuln | CVE-2024-45195 | **yes** | critical | real | 2026-12-22 | custom-only | 2026-12-22 |
 | `apache-roller-6.1.5-cve-2026-129448` | web-apps | — | vuln | CVE-2026-129448, CVE-2026-82384 | **yes** | critical | real | 2026-11-22 | scanner | 2026-12-22 |
 | `apache-shiro-1.2.4-cve-2016-4437` | web-apps | — | vuln | CVE-2016-4437 | **yes** | critical | real | 2026-11-21 | scanner | 2026-11-21 |
+| `apache-shiro-1.5.1-cve-2020-1957` | web-apps | — | vuln | CVE-2020-1957 | no | critical | real | 2026-12-22 | custom-only | 2026-12-22 |
 | `apache-spark-3.2.1-cve-2022-33891` | web-apps | — | vuln | CVE-2022-33891 | **yes** | high | real | 2026-11-21 | unset | 2026-11-21 |
 | `apache-superset-2.0.1-cve-2023-27524` | web-apps | — | vuln | CVE-2023-27524 | **yes** | high | real | 2026-11-21 | unset | 2026-11-21 |
 | `apisix-2.12.0-cve-2022-24112` | web-apps | — | vuln | CVE-2022-24112 | **yes** | critical | real | 2026-11-21 | unset | 2026-11-21 |
