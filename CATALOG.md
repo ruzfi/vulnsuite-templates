@@ -2,7 +2,7 @@
 
 # Catalog
 
-314 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
+315 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
 
 KEV is derived from `data/cisa-kev.txt` (CISA Known Exploited Vulnerabilities), refreshed by the cisa-kev-sync workflow; `?` means the catalog has not been synced yet.
 
@@ -95,6 +95,7 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `drupal-11.3.21-cve-2026-132165` | web-apps | — | vuln | CVE-2026-132165 | **yes** | critical | real | 2026-12-10 | custom-only | 2026-12-10 |
 | `drupal-11.3.22-cve-2026-136716` | web-apps | — | vuln | CVE-2026-136716 | **yes** | critical | real | 2026-12-10 | scanner | 2026-12-10 |
 | `drupal-11.3.9-cve-2026-9082` | web-apps | — | vuln | CVE-2026-9082 | **yes** | critical | real | 2026-12-10 | scanner | 2026-12-10 |
+| `drupal-7.31-cve-2014-3704` | web-apps | — | vuln | CVE-2014-3704 | no | high | real | 2026-12-22 | custom-only | 2026-12-22 |
 | `drupal-7.58-cve-2018-7602` | web-apps | — | vuln | CVE-2018-7602 | **yes** | high | real | 2026-11-21 | scanner | 2026-11-21 |
 | `drupal-8.5.0-cve-2018-7600` | web-apps | — | vuln | CVE-2018-7600 | **yes** | critical | real | 2026-11-21 | scanner | 2026-11-21 |
 | `drupal-8.6.9-rest-cve-2019-6340` | web-apps | — | vuln | CVE-2019-6340 | **yes** | high | real | 2026-11-21 | unset | 2026-11-21 |
