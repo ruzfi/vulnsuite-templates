@@ -2,7 +2,7 @@
 
 # Catalog
 
-295 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
+300 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
 
 KEV is derived from `data/cisa-kev.txt` (CISA Known Exploited Vulnerabilities), refreshed by the cisa-kev-sync workflow; `?` means the catalog has not been synced yet.
 
@@ -99,7 +99,9 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `freepbx-filestore-17.0.2.44-cve-2025-64328` | web-apps | — | vuln | CVE-2025-64328 | **yes** | high | real | 2026-12-22 | scanner | 2026-12-22 |
 | `fuelcms-1.4.7-cve-2020-17463` | web-apps | — | vuln | CVE-2020-17463 | **yes** | critical | real | 2026-12-10 | unset | 2026-12-10 |
 | `geoserver-2.20.3-cve-2022-24816` | web-apps | — | vuln | CVE-2022-24816 | **yes** | critical | real | 2026-12-10 | custom-only | 2026-12-10 |
+| `geoserver-2.22.0-cve-2023-25157` | web-apps | — | vuln | CVE-2023-25157, GHSA-7g5f-wrx8-5ccf | no | critical | real | 2026-12-22 | scanner | 2026-12-22 |
 | `geoserver-2.23.5-cve-2024-36401` | web-apps | — | vuln | CVE-2024-36401, GHSA-6jj6-gm7p-fcvv | **yes** | critical | real | 2026-11-21 | scanner | 2026-11-21 |
+| `geoserver-2.25.1-cve-2021-40822` | web-apps | — | vuln | CVE-2021-40822, CVE-2024-29198, GHSA-68cf-j696-wvv9, GHSA-5gw5-jccf-6hxw | no | high | real | 2026-12-22 | custom-only | 2026-12-22 |
 | `geoserver-2.25.5-cve-2025-58360` | web-apps | — | vuln | CVE-2025-58360, GHSA-fjf5-xgmq-5525 | **yes** | high | real | 2026-11-21 | scanner | 2026-11-21 |
 | `geoserver-2.28.5-cve-2026-129243` | web-apps | — | vuln | CVE-2026-129243, GHSA-rv5g-g2r9-58rj | **yes** | high | real | 2026-12-09 | scanner | 2026-12-10 |
 | `ghostscript-9.21-cve-2017-8291` | web-apps | — | vuln | CVE-2017-8291 | **yes** | high | real | 2026-11-21 | custom-only | 2026-11-21 |
@@ -232,6 +234,7 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `spring-cloud-gateway-3.1.0-cve-2022-22947` | web-apps | — | vuln | CVE-2022-22947 | **yes** | critical | real | 2026-11-20 | scanner | 2026-11-21 |
 | `spring-data-commons-2.0.5-cve-2018-1273` | web-apps | — | vuln | CVE-2018-1273 | **yes** | critical | real | 2026-11-21 | unset | 2026-11-21 |
 | `spring-framework-5.3.17-cve-2022-22965` | web-apps | — | vuln | CVE-2022-22965 | **yes** | critical | real | 2026-11-21 | scanner | 2026-11-21 |
+| `spring-security-5.6.3-cve-2022-22978` | web-apps | — | vuln | CVE-2022-22978 | no | critical | real | 2026-12-22 | custom-only | 2026-12-22 |
 | `starlette-1.0.0-cve-2026-48710` | web-apps | — | vuln | CVE-2026-48710, GHSA-86qp-5c8j-p5mr | **yes** | medium | real | 2026-12-09 | unset | 2026-12-10 |
 | `strapi-4.7.1-cve-2023-22894` | web-apps | — | vuln | CVE-2023-22894 | **yes** | high | real | 2026-12-10 | custom-only | 2026-12-10 |
 | `struts-1.2.8-actionform-cve-2006-1547` | web-apps | — | vuln | CVE-2006-1547 | **yes** | high | real | 2026-11-21 | custom-only | 2026-11-21 |
@@ -285,7 +288,9 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `jetty-9.4.38-cve-2021-28164` | web-servers | — | vuln | CVE-2021-28164 | no | medium | real | 2026-12-22 | custom-only | 2026-12-22 |
 | `jetty-9.4.40-cve-2021-28169` | web-servers | — | vuln | CVE-2021-28169 | no | medium | real | 2026-12-22 | scanner | 2026-12-22 |
 | `jetty-9.4.42-cve-2021-34429` | web-servers | — | vuln | CVE-2021-34429 | no | medium | real | 2026-12-22 | scanner | 2026-12-22 |
+| `nginx-1.13.2-cve-2017-7529` | web-servers | — | vuln | CVE-2017-7529 | no | high | real | 2026-12-22 | scanner | 2026-12-22 |
 | `nginx-1.25.2-http2-cve-2023-44487` | web-servers | — | vuln | CVE-2023-44487 | **yes** | high | real | 2026-12-11 | custom-only | 2026-12-11 |
+| `nginx-1.4.3-cve-2013-4547` | web-servers | — | vuln | CVE-2013-4547 | no | high | real | 2026-12-22 | custom-only | 2026-12-22 |
 | `nginx-emudhra-compromised-ca-exposure` | web-servers | — | exposure | VS-EXPOSED-EMUDHRA-CA | no | medium | real | 2026-11-21 | scanner | 2026-11-21 |
 | `nginx-1.31.8-http2-conn-cve-2026-123633` | web-servers | `nginx2root-h2-conn` · mainline-1-31 ★ | vuln | CVE-2026-123633 | no | critical | real | 2026-11-20 | custom-only | 2026-11-20 |
 | `nginx-1.30.6-http2-conn-cve-2026-123633` | web-servers | `nginx2root-h2-conn` · stable-1-30 | vuln | CVE-2026-123633 | no | critical | real | 2026-11-20 | custom-only | 2026-11-20 |
