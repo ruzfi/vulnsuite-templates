@@ -2,7 +2,7 @@
 
 # Catalog
 
-292 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
+293 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
 
 KEV is derived from `data/cisa-kev.txt` (CISA Known Exploited Vulnerabilities), refreshed by the cisa-kev-sync workflow; `?` means the catalog has not been synced yet.
 
@@ -27,6 +27,7 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `redis-debian-cve-2022-0543` | databases | — | vuln | CVE-2022-0543 | **yes** | critical | real | 2026-11-20 | scanner | 2026-11-21 |
 | `apache-activemq-5.17.5-cve-2023-46604` | network-services | — | vuln | CVE-2023-46604 | **yes** | critical | real | 2026-11-20 | scanner | 2026-11-21 |
 | `apache-rocketmq-5.1.0-cve-2023-33246` | network-services | — | vuln | CVE-2023-33246 | **yes** | critical | real | 2026-11-21 | scanner | 2026-11-21 |
+| `apache-rocketmq-5.1.1-cve-2023-37582` | network-services | — | vuln | CVE-2023-37582 | no | critical | real | 2026-12-22 | scanner | 2026-12-22 |
 | `bind-9.10.2-p2-cve-2015-5477` | network-services | — | vuln | CVE-2015-5477 | **yes** | high | real | 2026-12-11 | custom-only | 2026-12-11 |
 | `erlang-otp-27.3.2-ssh-cve-2025-32433` | network-services | — | vuln | CVE-2025-32433 | **yes** | critical | real | 2026-11-20 | scanner | 2026-11-21 |
 | `exim-4.69-cve-2010-4344` | network-services | — | vuln | CVE-2010-4344 | **yes** | critical | real | 2026-12-11 | custom-only | 2026-12-11 |
