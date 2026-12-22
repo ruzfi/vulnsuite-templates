@@ -2,7 +2,7 @@
 
 # Catalog
 
-304 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
+305 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
 
 KEV is derived from `data/cisa-kev.txt` (CISA Known Exploited Vulnerabilities), refreshed by the cisa-kev-sync workflow; `?` means the catalog has not been synced yet.
 
@@ -78,6 +78,7 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `apisix-2.12.0-cve-2022-24112` | web-apps | — | vuln | CVE-2022-24112 | **yes** | critical | real | 2026-11-21 | unset | 2026-11-21 |
 | `apisix-dashboard-2.9.0-cve-2021-45232` | web-apps | — | vuln | CVE-2021-45232 | no | critical | real | 2026-12-22 | scanner | 2026-12-22 |
 | `cacti-1.2.22-cve-2022-46169` | web-apps | — | vuln | CVE-2022-46169 | **yes** | critical | real | 2026-11-21 | unset | 2026-11-21 |
+| `cmsms-2.2.9.1-cve-2019-9053` | web-apps | — | vuln | CVE-2019-9053 | no | high | real | 2026-12-22 | custom-only | 2026-12-22 |
 | `craftcms-5.5.1.1-cve-2024-56145` | web-apps | — | vuln | CVE-2024-56145 | **yes** | critical | real | 2026-11-21 | scanner | 2026-11-21 |
 | `craftcms-5.5.7-cve-2025-23209` | web-apps | — | vuln | CVE-2025-23209 | **yes** | high | real | 2026-12-10 | custom-only | 2026-12-10 |
 | `craftcms-5.6.16-cve-2025-32432` | web-apps | — | vuln | CVE-2025-32432 | **yes** | critical | real | 2026-11-21 | scanner | 2026-11-21 |
