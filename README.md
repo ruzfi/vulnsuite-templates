@@ -13,7 +13,7 @@ vulnsuite run -t apache-httpd-2.4.49-cve-2021-41773 -expose host
 ```
 
 Browse every target in [CATALOG.md](CATALOG.md) and every suite in
-[SUITES.md](SUITES.md). The templates follow the **vulnsuite v0.9.1** contract.
+[SUITES.md](SUITES.md). The templates follow the **vulnsuite v0.9.3** contract.
 
 ## Layout
 
