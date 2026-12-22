@@ -2,7 +2,7 @@
 
 # Catalog
 
-309 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
+311 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
 
 KEV is derived from `data/cisa-kev.txt` (CISA Known Exploited Vulnerabilities), refreshed by the cisa-kev-sync workflow; `?` means the catalog has not been synced yet.
 
@@ -286,6 +286,7 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `apache-httpd-2.4.50-cve-2021-42013` | web-servers | — | vuln | CVE-2021-42013 | **yes** | critical | real | 2026-11-20 | scanner | 2026-11-20 |
 | `apache-httpd-2.4.59-cve-2024-38475` | web-servers | — | vuln | CVE-2024-38475 | **yes** | critical | real | 2026-12-09 | scanner | 2026-12-09 |
 | `apache-mod-status-exposure` | web-servers | — | misconfig, exposure | VS-EXPOSED-APACHE-STATUS | no | low | real | 2026-11-20 | unset | 2026-11-17 |
+| `appweb-7.0.1-cve-2018-8715` | web-servers | — | vuln | CVE-2018-8715 | no | high | real | 2026-12-22 | scanner | 2026-12-22 |
 | `bash-4.3-cgi-cve-2014-6271` | web-servers | — | vuln | CVE-2014-6271 | **yes** | critical | real | 2026-11-20 | scanner | 2026-11-21 |
 | `bash-4.3.25-cgi-cve-2014-7169` | web-servers | — | vuln | CVE-2014-7169 | **yes** | critical | real | 2026-12-10 | custom-only | 2026-12-10 |
 | `bash-4.3.26-cgi-cve-2014-6278` | web-servers | — | vuln | CVE-2014-6278 | **yes** | critical | real | 2026-12-10 | custom-only | 2026-12-10 |
@@ -297,6 +298,7 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `jetty-9.4.38-cve-2021-28164` | web-servers | — | vuln | CVE-2021-28164 | no | medium | real | 2026-12-22 | custom-only | 2026-12-22 |
 | `jetty-9.4.40-cve-2021-28169` | web-servers | — | vuln | CVE-2021-28169 | no | medium | real | 2026-12-22 | scanner | 2026-12-22 |
 | `jetty-9.4.42-cve-2021-34429` | web-servers | — | vuln | CVE-2021-34429 | no | medium | real | 2026-12-22 | scanner | 2026-12-22 |
+| `mini-httpd-1.29-cve-2018-18778` | web-servers | — | vuln | CVE-2018-18778 | no | medium | real | 2026-12-22 | scanner | 2026-12-22 |
 | `nginx-1.13.2-cve-2017-7529` | web-servers | — | vuln | CVE-2017-7529 | no | high | real | 2026-12-22 | scanner | 2026-12-22 |
 | `nginx-1.25.2-http2-cve-2023-44487` | web-servers | — | vuln | CVE-2023-44487 | **yes** | high | real | 2026-12-11 | custom-only | 2026-12-11 |
 | `nginx-1.4.3-cve-2013-4547` | web-servers | — | vuln | CVE-2013-4547 | no | high | real | 2026-12-22 | custom-only | 2026-12-22 |
