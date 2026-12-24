@@ -1,0 +1,79 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: rsync-unauthenticated-module-access
+  summary: >-
+    An rsync daemon module declared without "auth users" and "secrets file" is
+    open to every client that can reach TCP port 873, and with "read only = no"
+    it is writable too: an anonymous client lists the modules, downloads the
+    module's files and uploads or deletes files in it. Verified benignly by
+    reading a canary file and by writing and removing a marker file.
+  vuln_refs: [VS-MISCONF-RSYNC-ANON-MODULE]
+  cwe: [CWE-306]
+  severity: high
+  class: [misconfig]
+  tags: [rsync, rsyncd, unauth, file-read, file-write, misconfiguration, config-axis]
+  references:
+    - https://download.samba.org/pub/rsync/rsyncd.conf.5
+    - https://cwe.mitre.org/data/definitions/306.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: custom-only
+  verified_on:
+    date: "2026-12-24"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: build
+  context: build
+  dockerfile: Dockerfile
+
+service:
+  ports:
+    - { container: 873, protocol: tcp }
+  healthcheck:
+    tcp: { port: 873 }
+    timeout: 60s
+
+states:
+  vulnerable:
+    verify:
+      - net:
+          port: 873
+          timeout: 15
+          steps:
+            - expect: "^@RSYNCD: \\d+\\.\\d+"
+            - send: "@RSYNCD: 31.0\nbackup\n"
+              expect: "^@RSYNCD: OK"
+              expect_absent: "AUTHREQD"
+      - exec:
+          run: "vs-rsync-probe"
+          expect_exit: 0
+          stdout_matches: '^modules: backup\nread: vs-canary-5d1c8e2a backup module content\nwrite: ok \(on disk, owner nobody\)\nremove: ok\n?$'
+          timeout: 30
+  patched:
+    overlay:
+      - { src: files/patched/rsyncd.conf, dest: rsyncd.conf }
+    verify:
+      - net:
+          port: 873
+          timeout: 15
+          steps:
+            - expect: "^@RSYNCD: \\d+\\.\\d+"
+            - send: "@RSYNCD: 31.0\nbackup\n"
+              expect: "^@RSYNCD: AUTHREQD \\S+"
+              expect_absent: "@RSYNCD: OK"
+      - exec:
+          run: "vs-rsync-probe"
+          expect_exit: 0
+          stdout_matches: '^modules: backup\nread: denied \(@ERROR: auth failed on module backup\)\nwrite: denied \(@ERROR: auth failed on module backup\)\n?$'
+          timeout: 30
+      - exec:
+          run: "RSYNC_PASSWORD=vs-Backup-7c41e9 vs-rsync-probe vsbackup"
+          expect_exit: 0
+          stdout_matches: '^modules: backup\nread: vs-canary-5d1c8e2a backup module content\nwrite: ok \(on disk, owner nobody\)\nremove: ok\n?$'
+          timeout: 30
