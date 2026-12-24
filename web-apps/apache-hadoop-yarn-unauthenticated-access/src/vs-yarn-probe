@@ -1,0 +1,63 @@
+#!/bin/bash
+# Usage: vs-yarn-probe [user]
+# Walks the ResourceManager REST API on 127.0.0.1:8088 the way an application
+# submitter does: asks for an application id, submits an application whose
+# launch command writes a marker file, waits for the NodeManager to run it,
+# then removes the marker. Without an argument no identity is sent at all;
+# with one, the name is sent as the user.name query parameter.
+set -u
+RM=http://127.0.0.1:8088/ws/v1/cluster
+who="${1:-}"
+q=""
+[ -n "$who" ] && q="?user.name=$who"
+out=$(mktemp)
+trap 'rm -f "$out"' EXIT
+
+echo "client: ${who:-anonymous}"
+
+code=$(curl -s -o "$out" -w '%{http_code}' -X POST "$RM/apps/new-application$q")
+app=$(grep -o '"application-id":"application_[0-9]*_[0-9]*"' "$out" | cut -d'"' -f4)
+if [ "$code" = "200" ] && [ -n "$app" ]; then
+  echo "new-application: 200 id issued"
+else
+  echo "new-application: $code"
+  app="application_1000000000000_0001"
+fi
+
+marker="/tmp/vs-yarn-marker-$app"
+rm -f "$marker"
+body=$(cat <<JSON
+{"application-id":"$app","application-name":"vs-yarn-probe","application-type":"YARN","max-app-attempts":1,"resource":{"memory":128,"vCores":1},"am-container-spec":{"commands":{"command":"echo vs-yarn-\$((7*191)) by \$(id -un) > $marker"}}}
+JSON
+)
+code=$(curl -s -o "$out" -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d "$body" "$RM/apps$q")
+if [ "$code" = "202" ]; then
+  echo "submit: 202 accepted"
+  wait=90
+else
+  echo "submit: $code"
+  wait=5
+fi
+
+n=0
+until [ -s "$marker" ] || [ "$n" -ge "$wait" ]; do
+  n=$((n + 1)); sleep 1
+done
+if [ -s "$marker" ]; then
+  echo "container: ran, marker says $(cat "$marker")"
+  rm -f "$marker" && echo "marker: removed"
+else
+  echo "container: not run"
+fi
+
+if [ "$code" = "202" ]; then
+  n=0
+  until [ "$n" -ge 60 ]; do
+    curl -s -o "$out" "$RM/apps/$app$q"
+    grep -Eq '"state":"(FINISHED|FAILED|KILLED)"' "$out" && break
+    n=$((n + 1)); sleep 1
+  done
+  user=$(grep -o '"user":"[^"]*"' "$out" | head -n1 | cut -d'"' -f4)
+  state=$(grep -o '"state":"[^"]*"' "$out" | head -n1 | cut -d'"' -f4)
+  echo "application: user ${user:-unknown}, state ${state:-unknown}"
+fi
