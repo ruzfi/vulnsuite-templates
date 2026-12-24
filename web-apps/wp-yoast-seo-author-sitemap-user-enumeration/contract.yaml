@@ -18,10 +18,14 @@ metadata:
   detection: scanner
   detected_by: ["nuclei:wp-yoast-user-enumeration"]
   verified_on:
-    date: "2026-12-01"
-    vulnsuite: v0.7.0
-    host: linux/arm64
-    states: [vulnerable, patched]
+    - date: "2026-12-01"
+      vulnsuite: v0.7.0
+      host: linux/arm64
+      states: [vulnerable, patched]
+    - date: "2026-12-23"
+      vulnsuite: v0.9.4
+      host: linux/amd64
+      states: [vulnerable, patched]
 
 base:
   kind: image
