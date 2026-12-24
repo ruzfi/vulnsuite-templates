@@ -62,7 +62,7 @@ nightly — broad nightly coverage set. Both shipped variant families plus every
 
 Selectors: `php2shell`, `sshole`, `-class misconfig`, `-class exposure`
 
-Members: **18** default, **28** with `-variants`.
+Members: **19** default, **29** with `-variants`.
 
 | Target | Category | Via | Default |
 | --- | --- | --- | --- |
@@ -91,6 +91,7 @@ Members: **18** default, **28** with `-variants`.
 | `jboss-5.1.0-console-cve-2010-0738` | web-servers | -class misconfig | ✓ |
 | `exposed-git-repository` | web-apps | -class exposure | ✓ |
 | `owncloud-10.13.0-graphapi-cve-2023-49103` | web-apps | -class exposure | ✓ |
+| `pgadmin4-8.11-cve-2024-9014` | web-apps | -class exposure | ✓ |
 | `php-fpm-status-exposure` | web-apps | -class exposure | ✓ |
 | `spring-boot-actuator-env-exposure` | web-apps | -class exposure | ✓ |
 | `nginx-emudhra-compromised-ca-exposure` | web-servers | -class exposure | ✓ |

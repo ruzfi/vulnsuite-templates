@@ -2,7 +2,7 @@
 
 # Catalog
 
-332 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
+373 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
 
 KEV is derived from `data/cisa-kev.txt` (CISA Known Exploited Vulnerabilities), refreshed by the cisa-kev-sync workflow; `?` means the catalog has not been synced yet.
 
@@ -61,6 +61,10 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `vsftpd-2.3.4-cve-2011-2523` | network-services | — | vuln | CVE-2011-2523 | no | critical | real | 2026-12-22 | scanner | 2026-12-22 |
 | `activemq-5.11.1-fileserver-cve-2016-3088` | web-apps | — | vuln | CVE-2016-3088 | **yes** | critical | real | 2026-11-20 | scanner | 2026-11-21 |
 | `adminer-4.7.8-cve-2021-21311` | web-apps | — | vuln | CVE-2021-21311 | **yes** | high | real | 2026-11-20 | unset | 2026-11-21 |
+| `adobe-coldfusion-2021.0.12-cve-2024-20767` | web-apps | — | vuln | CVE-2024-20767 | **yes** | high | real | 2026-12-23 | unset | 2026-12-24 |
+| `adobe-coldfusion-2021.0.5-cve-2023-26360` | web-apps | — | vuln | CVE-2023-26360 | **yes** | critical | real | 2026-12-23 | scanner | 2026-12-24 |
+| `adobe-coldfusion-2021.0.6-cve-2023-29298` | web-apps | — | vuln | CVE-2023-29298 | **yes** | high | real | 2026-12-23 | scanner | 2026-12-24 |
+| `adobe-coldfusion-2021.0.8-cve-2023-38205` | web-apps | — | vuln | CVE-2023-38205 | **yes** | high | real | 2026-12-23 | scanner | 2026-12-24 |
 | `aiohttp-3.9.1-cve-2024-23334` | web-apps | — | vuln | CVE-2024-23334, GHSA-5h86-8mv2-jq9f | no | high | real | 2026-12-22 | scanner | 2026-12-22 |
 | `apache-activemq-5.17.3-jolokia-cve-2022-41678` | web-apps | — | vuln | CVE-2022-41678 | no | high | real | 2026-12-22 | custom-only | 2026-12-22 |
 | `apache-activemq-6.1.1-cve-2024-32114` | web-apps | — | vuln, misconfig | CVE-2024-32114 | no | high | real | 2026-12-22 | custom-only | 2026-12-22 |
@@ -77,8 +81,10 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `apache-ofbiz-18.12.09-cve-2023-49070` | web-apps | — | vuln | CVE-2023-49070 | no | critical | real | 2026-12-22 | scanner | 2026-12-22 |
 | `apache-ofbiz-18.12.10-cve-2023-51467` | web-apps | — | vuln | CVE-2023-51467 | no | critical | real | 2026-12-22 | scanner | 2026-12-22 |
 | `apache-ofbiz-18.12.12-cve-2024-32113` | web-apps | — | vuln | CVE-2024-32113 | **yes** | critical | real | 2026-12-22 | scanner | 2026-12-22 |
+| `apache-ofbiz-18.12.13-cve-2024-36104` | web-apps | — | vuln | CVE-2024-36104 | no | critical | real | 2026-12-24 | scanner | 2026-12-24 |
 | `apache-ofbiz-18.12.14-cve-2024-38856` | web-apps | — | vuln | CVE-2024-38856 | **yes** | high | real | 2026-11-21 | scanner | 2026-11-21 |
 | `apache-ofbiz-18.12.15-cve-2024-45195` | web-apps | — | vuln | CVE-2024-45195 | **yes** | critical | real | 2026-12-22 | custom-only | 2026-12-22 |
+| `apache-ofbiz-18.12.15-cve-2024-45507` | web-apps | — | vuln | CVE-2024-45507 | no | critical | real | 2026-12-24 | scanner | 2026-12-24 |
 | `apache-roller-6.1.5-cve-2026-129448` | web-apps | — | vuln | CVE-2026-129448, CVE-2026-82384 | **yes** | critical | real | 2026-11-22 | scanner | 2026-12-22 |
 | `apache-shiro-1.2.4-cve-2016-4437` | web-apps | — | vuln | CVE-2016-4437 | **yes** | critical | real | 2026-11-21 | scanner | 2026-11-21 |
 | `apache-shiro-1.5.1-cve-2020-1957` | web-apps | — | vuln | CVE-2020-1957 | no | critical | real | 2026-12-22 | custom-only | 2026-12-22 |
@@ -91,8 +97,11 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `cacti-1.2.22-cve-2022-46169` | web-apps | — | vuln | CVE-2022-46169 | **yes** | critical | real | 2026-11-21 | unset | 2026-11-21 |
 | `cacti-1.2.24-cve-2023-39361` | web-apps | — | vuln | CVE-2023-39361 | no | critical | real | 2026-12-22 | scanner | 2026-12-22 |
 | `cacti-1.2.28-cve-2025-24367` | web-apps | — | vuln | CVE-2025-24367 | no | high | real | 2026-12-22 | custom-only | 2026-12-22 |
+| `cacti-1.3.0-dev-cve-2024-29895` | web-apps | — | vuln | CVE-2024-29895 | no | critical | real | 2026-12-24 | unset | 2026-12-24 |
+| `changedetection-0.45.20-cve-2024-32651` | web-apps | — | vuln | CVE-2024-32651, GHSA-4r7v-whpg-8rx3 | no | critical | real | 2026-12-24 | scanner | 2026-12-24 |
 | `cmsms-2.2.9.1-cve-2019-9053` | web-apps | — | vuln | CVE-2019-9053 | no | high | real | 2026-12-22 | custom-only | 2026-12-22 |
 | `cockpit-0.11.1-cve-2020-35846` | web-apps | — | vuln | CVE-2020-35846, CVE-2020-35847 | no | critical | real | 2026-12-22 | scanner | 2026-12-22 |
+| `confluence-7.4.9-cve-2021-26085` | web-apps | — | vuln | CVE-2021-26085 | **yes** | medium | real | 2026-12-23 | scanner | 2026-12-24 |
 | `craftcms-4.4.14-cve-2023-41892` | web-apps | — | vuln | CVE-2023-41892, GHSA-4w8r-3xrw-v25g | no | critical | real | 2026-12-22 | scanner | 2026-12-22 |
 | `craftcms-5.5.1.1-cve-2024-56145` | web-apps | — | vuln | CVE-2024-56145 | **yes** | critical | real | 2026-11-21 | scanner | 2026-11-21 |
 | `craftcms-5.5.7-cve-2025-23209` | web-apps | — | vuln | CVE-2025-23209 | **yes** | high | real | 2026-12-10 | custom-only | 2026-12-10 |
@@ -106,14 +115,21 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `drupal-11.3.21-cve-2026-132165` | web-apps | — | vuln | CVE-2026-132165 | **yes** | critical | real | 2026-12-10 | custom-only | 2026-12-10 |
 | `drupal-11.3.22-cve-2026-136716` | web-apps | — | vuln | CVE-2026-136716 | **yes** | critical | real | 2026-12-10 | scanner | 2026-12-10 |
 | `drupal-11.3.9-cve-2026-9082` | web-apps | — | vuln | CVE-2026-9082 | **yes** | critical | real | 2026-12-10 | scanner | 2026-12-10 |
+| `drupal-11.4.14-jsonapi-cve-2026-154269` | web-apps | — | vuln | CVE-2026-154269 | **yes** | critical | real | 2026-12-23 | scanner | 2026-12-24 |
 | `drupal-7.31-cve-2014-3704` | web-apps | — | vuln | CVE-2014-3704 | no | high | real | 2026-12-22 | custom-only | 2026-12-22 |
 | `drupal-7.58-cve-2018-7602` | web-apps | — | vuln | CVE-2018-7602 | **yes** | high | real | 2026-11-21 | scanner | 2026-11-21 |
 | `drupal-8.5.0-cve-2018-7600` | web-apps | — | vuln | CVE-2018-7600 | **yes** | critical | real | 2026-11-21 | scanner | 2026-11-21 |
 | `drupal-8.6.9-rest-cve-2019-6340` | web-apps | — | vuln | CVE-2019-6340 | **yes** | high | real | 2026-11-21 | unset | 2026-11-21 |
 | `drupal-9.0.7-cve-2020-13671` | web-apps | — | vuln | CVE-2020-13671 | **yes** | high | real | 2026-12-11 | custom-only | 2026-12-11 |
+| `dtale-3.13.0-cve-2024-3408` | web-apps | — | vuln | CVE-2024-3408, GHSA-v9q6-fm48-rx74 | no | critical | real | 2026-12-24 | unset | 2026-12-24 |
+| `dtale-3.16.0-cve-2024-55890` | web-apps | — | vuln | CVE-2024-55890, GHSA-832w-fhmw-w4f4 | no | medium | real | 2026-12-24 | scanner | 2026-12-24 |
 | `exiftool-12.23-cve-2021-22204` | web-apps | — | vuln | CVE-2021-22204 | **yes** | medium | real | 2026-11-21 | custom-only | 2026-11-21 |
 | `exposed-git-repository` | web-apps | — | exposure | VS-EXPOSED-GIT | no | high | real | 2026-11-21 | scanner | 2026-11-21 |
 | `flask-werkzeug-debugger` | web-apps | — | misconfig | VS-MISCONF-FLASK-DEBUG | no | high | real | 2026-11-21 | scanner | 2026-11-21 |
+| `flowise-1.4.3-cve-2024-36420` | web-apps | — | vuln | CVE-2024-36420 | no | high | real | 2026-12-24 | scanner | 2026-12-24 |
+| `flowise-1.8.0-cve-2024-31621` | web-apps | — | vuln | CVE-2024-31621 | no | high | real | 2026-12-24 | scanner | 2026-12-24 |
+| `flowise-2.0.5-cve-2024-8181` | web-apps | — | vuln | CVE-2024-8181 | no | high | real | 2026-12-24 | scanner | 2026-12-24 |
+| `flowise-2.2.7-cve-2025-26319` | web-apps | — | vuln | CVE-2025-26319, GHSA-69jq-qr7w-j7qh | no | high | real | 2026-12-24 | scanner | 2026-12-24 |
 | `freepbx-15.0.16.23-cve-2019-19006` | web-apps | — | vuln | CVE-2019-19006 | **yes** | critical | real | 2026-12-22 | scanner | 2026-12-22 |
 | `freepbx-filestore-17.0.2.44-cve-2025-64328` | web-apps | — | vuln | CVE-2025-64328 | **yes** | high | real | 2026-12-22 | scanner | 2026-12-22 |
 | `fuelcms-1.4.7-cve-2020-17463` | web-apps | — | vuln | CVE-2020-17463 | **yes** | critical | real | 2026-12-10 | unset | 2026-12-10 |
@@ -123,6 +139,7 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `geoserver-2.25.1-cve-2021-40822` | web-apps | — | vuln | CVE-2021-40822, CVE-2024-29198, GHSA-68cf-j696-wvv9, GHSA-5gw5-jccf-6hxw | no | high | real | 2026-12-22 | custom-only | 2026-12-22 |
 | `geoserver-2.25.5-cve-2025-58360` | web-apps | — | vuln | CVE-2025-58360, GHSA-fjf5-xgmq-5525 | **yes** | high | real | 2026-11-21 | scanner | 2026-11-21 |
 | `geoserver-2.28.5-cve-2026-129243` | web-apps | — | vuln | CVE-2026-129243, GHSA-rv5g-g2r9-58rj | **yes** | high | real | 2026-12-09 | scanner | 2026-12-10 |
+| `geoserver-3.0.1-cve-2026-120705` | web-apps | — | vuln | CVE-2026-120705, GHSA-39mw-5chv-jh47 | **yes** | high | real | 2026-12-23 | scanner | 2026-12-24 |
 | `ghostscript-9.21-cve-2017-8291` | web-apps | — | vuln | CVE-2017-8291 | **yes** | high | real | 2026-11-21 | custom-only | 2026-11-21 |
 | `gitea-1.27.0-cve-2026-60004` | web-apps | — | vuln | CVE-2026-60004 | **yes** | critical | real | 2026-11-21 | unset | 2026-11-21 |
 | `gitlab-13.10.2-cve-2021-22205` | web-apps | — | vuln | CVE-2021-22205 | **yes** | critical | real | 2026-11-21 | scanner | 2026-11-21 |
@@ -132,12 +149,17 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `gitlab-19.1.7-cve-2026-85706` | web-apps | — | vuln | CVE-2026-85706 | **yes** | critical | real | 2026-11-21 | scanner | 2026-11-21 |
 | `gitlab-19.4.1-cve-2026-97229` | web-apps | — | vuln | CVE-2026-97229 | **yes** | critical | real | 2026-11-21 | unset | 2026-11-21 |
 | `gitlist-0.6.0-cve-2018-1000533` | web-apps | — | vuln | CVE-2018-1000533 | no | critical | real | 2026-12-22 | scanner | 2026-12-22 |
+| `glpi-10.0.14-cve-2024-29889` | web-apps | — | vuln | CVE-2024-29889 | no | high | real | 2026-12-24 | scanner | 2026-12-24 |
+| `glpi-10.0.17-cve-2025-24799` | web-apps | — | vuln | CVE-2025-24799 | no | high | real | 2026-12-24 | scanner | 2026-12-24 |
 | `glpi-10.0.2-cve-2022-35914` | web-apps | — | vuln | CVE-2022-35914 | **yes** | critical | real | 2026-12-10 | unset | 2026-12-10 |
 | `gogs-0.13.3-cve-2025-8110` | web-apps | — | vuln | CVE-2025-8110 | **yes** | high | real | 2026-12-10 | unset | 2026-12-10 |
 | `golang-1.27.2-cve-2026-111943-emudhra-compromised-ca` | web-apps | — | vuln | CVE-2026-111943 | no | medium | real | 2026-11-21 | custom-only | 2026-11-21 |
 | `gpustack-2.1.2-cve-2026-102895` | web-apps | — | vuln | CVE-2026-102895, GHSA-gj9m-f8ph-pmhr | **yes** | critical | real | 2026-11-21 | scanner | 2026-12-22 |
 | `gradio-4.12.0-cve-2024-1561` | web-apps | — | vuln | CVE-2024-1561, GHSA-g9cj-cfpp-4g2x | no | high | real | 2026-12-22 | scanner | 2026-12-22 |
+| `gradio-4.19.1-cve-2024-1728` | web-apps | — | vuln | CVE-2024-1728, GHSA-m842-4qm8-7gpq | no | high | real | 2026-12-24 | scanner | 2026-12-24 |
+| `gradio-4.40.0-cve-2024-4325` | web-apps | — | vuln | CVE-2024-4325, GHSA-973g-55hp-3frw | no | high | real | 2026-12-24 | scanner | 2026-12-24 |
 | `grafana-11.2.1-cve-2024-9264` | web-apps | — | vuln | CVE-2024-9264, GHSA-q99m-qcv4-fpm7 | no | critical | real | 2026-12-22 | scanner | 2026-12-22 |
+| `grafana-11.6.1-cve-2025-4123` | web-apps | — | vuln | CVE-2025-4123, GHSA-q53q-gxq9-mgrj | **yes** | high | real | 2026-12-23 | scanner | 2026-12-24 |
 | `grafana-8.1.5-cve-2021-39226` | web-apps | — | vuln | CVE-2021-39226, GHSA-69j6-29vr-p3j9 | **yes** | high | real | 2026-12-09 | scanner | 2026-12-09 |
 | `grafana-8.3.0-cve-2021-43798` | web-apps | — | vuln | CVE-2021-43798 | **yes** | high | real | 2026-11-20 | scanner | 2026-09-29 |
 | `graphql-introspection-enabled` | web-apps | — | misconfig | VS-MISCONF-GQL-INTRO | no | low | real | 2026-11-20 | custom-only | 2026-09-29 |
@@ -154,6 +176,9 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `jenkins-2.56-cve-2017-1000353` | web-apps | — | vuln | CVE-2017-1000353 | **yes** | critical | real | 2026-12-10 | unset | 2026-12-10 |
 | `jenkins-script-security-1.53-cve-2019-1003029` | web-apps | — | vuln | CVE-2019-1003029 | **yes** | critical | real | 2026-11-21 | custom-only | 2026-11-21 |
 | `jenkins-workflow-cps-2.63-cve-2019-1003030` | web-apps | — | vuln | CVE-2019-1003030 | **yes** | critical | real | 2026-11-21 | scanner | 2026-11-21 |
+| `jfrog-artifactory-7.133.27-cve-2026-42018` | web-apps | — | vuln | CVE-2026-42018 | **yes** | high | real | 2026-12-23 | scanner | 2026-12-24 |
+| `jfrog-artifactory-7.133.28-cve-2026-82329` | web-apps | — | vuln | CVE-2026-82329 | **yes** | critical | real | 2026-12-23 | scanner | 2026-12-24 |
+| `jira-8.13.5-cve-2021-26086` | web-apps | — | vuln | CVE-2021-26086 | **yes** | medium | real | 2026-12-23 | unset | 2026-12-24 |
 | `joomla-3.7.0-cve-2017-8917` | web-apps | — | vuln | CVE-2017-8917 | no | critical | real | 2026-12-22 | scanner | 2026-12-22 |
 | `joomla-4.2.7-cve-2023-23752` | web-apps | — | vuln | CVE-2023-23752 | **yes** | medium | real | 2026-11-21 | scanner | 2026-11-21 |
 | `kafka-ui-0.7.1-cve-2023-52251` | web-apps | — | vuln | CVE-2023-52251 | no | high | real | 2026-12-22 | custom-only | 2026-12-22 |
@@ -169,6 +194,8 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `laravel-5.6.29-cve-2018-15133` | web-apps | — | vuln | CVE-2018-15133 | **yes** | high | real | 2026-12-09 | custom-only | 2026-12-10 |
 | `laravel-ignition-2.5.1-cve-2021-3129` | web-apps | — | vuln | CVE-2021-3129 | **yes** | critical | real | 2026-11-20 | scanner | 2026-11-21 |
 | `liferay-portal-7.1.3-cve-2020-7961` | web-apps | — | vuln | CVE-2020-7961 | **yes** | critical | real | 2026-12-09 | unset | 2026-12-10 |
+| `liferay-portal-7.3.7-cve-2024-25608` | web-apps | — | vuln | CVE-2024-25608 | **yes** | medium | real | 2026-12-24 | scanner | 2026-12-24 |
+| `liferay-portal-7.4.3.129-cve-2025-4388` | web-apps | — | vuln | CVE-2025-4388 | **yes** | medium | real | 2026-12-24 | scanner | 2026-12-24 |
 | `litellm-1.83.10-cve-2026-59822` | web-apps | — | vuln | CVE-2026-59822, GHSA-7488-6r32-c95q | **yes** | high | real | 2026-12-09 | scanner | 2026-12-09 |
 | `litellm-1.83.3-cve-2026-42208` | web-apps | — | vuln | CVE-2026-42208 | **yes** | critical | real | 2026-12-10 | scanner | 2026-12-10 |
 | `litellm-1.83.3-cve-2026-42271` | web-apps | — | vuln | CVE-2026-42271 | **yes** | critical | real | 2026-12-10 | scanner | 2026-12-10 |
@@ -186,6 +213,9 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `metabase-0.46.6-cve-2023-38646` | web-apps | — | vuln | CVE-2023-38646 | no | critical | real | 2026-12-22 | scanner | 2026-12-22 |
 | `metabase-0.58.23-cve-2026-72898` | web-apps | — | vuln | CVE-2026-72898 | **yes** | critical | real | 2026-11-21 | unset | 2026-11-21 |
 | `mirth-connect-4.4.0-cve-2023-43208` | web-apps | — | vuln | CVE-2023-43208 | **yes** | critical | real | 2026-12-09 | unset | 2026-12-10 |
+| `mlflow-2.11.1-cve-2024-1483` | web-apps | — | vuln | CVE-2024-1483, CVE-2024-2928, CVE-2024-3848, GHSA-f82r-jj5r-6g97, GHSA-j46q-5pxx-8vmw, GHSA-rfqq-wq6w-72jm | no | high | real | 2026-12-24 | scanner | 2026-12-24 |
+| `mlflow-2.16.2-cve-2024-8859` | web-apps | — | vuln | CVE-2024-8859, GHSA-4rqf-8pfm-p36r | no | high | real | 2026-12-24 | scanner | 2026-12-24 |
+| `mlflow-2.22.2-cve-2025-11201` | web-apps | — | vuln | CVE-2025-11201, GHSA-5cvj-7rg6-jggj | no | high | real | 2026-12-24 | scanner | 2026-12-24 |
 | `mlflow-3.14.0-cve-2026-64849` | web-apps | — | vuln | CVE-2026-64849 | **yes** | critical | real | 2026-12-10 | unset | 2026-12-10 |
 | `monailabel-0.8.5-cve-2026-133968` | web-apps | — | vuln | CVE-2026-133968, GHSA-qc22-rmgc-vg94 | **yes** | critical | real | 2026-12-10 | scanner | 2026-12-10 |
 | `mongo-express-0.53.0-cve-2019-10758` | web-apps | — | vuln | CVE-2019-10758 | **yes** | critical | real | 2026-11-21 | scanner | 2026-11-21 |
@@ -212,6 +242,7 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `pear-archive-tar-1.4.11-cve-2020-36193` | web-apps | — | vuln | CVE-2020-36193 | **yes** | high | real | 2026-11-21 | custom-only | 2026-11-21 |
 | `pgadmin4-6.16-cve-2022-4223` | web-apps | — | vuln | CVE-2022-4223 | no | high | real | 2026-12-22 | custom-only | 2026-12-22 |
 | `pgadmin4-7.6-cve-2023-5002` | web-apps | — | vuln | CVE-2023-5002 | no | high | real | 2026-12-22 | custom-only | 2026-12-22 |
+| `pgadmin4-8.11-cve-2024-9014` | web-apps | — | vuln, exposure | CVE-2024-9014 | no | critical | real | 2026-12-24 | scanner | 2026-12-24 |
 | `php-5.4.1-cgi-cve-2012-1823` | web-apps | — | vuln | CVE-2012-1823 | **yes** | critical | real | 2026-11-20 | unset | 2026-11-21 |
 | `php-7.2.23-fpm-cve-2019-11043` | web-apps | — | vuln | CVE-2019-11043 | **yes** | high | real | 2026-11-20 | scanner | 2026-11-21 |
 | `php-fpm-status-exposure` | web-apps | — | exposure | VS-EXPOSED-PHPFPM-STATUS | no | low | real | 2026-11-21 | scanner | 2026-11-21 |
@@ -224,6 +255,7 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `phpunit-5.6.2-cve-2017-9841` | web-apps | — | vuln | CVE-2017-9841 | **yes** | critical | real | 2026-11-20 | scanner | 2026-11-21 |
 | `pihole-4.3.2-cve-2020-8816` | web-apps | — | vuln | CVE-2020-8816 | **yes** | high | real | 2026-12-09 | custom-only | 2026-12-10 |
 | `playsms-1.4.2-cve-2020-8644` | web-apps | — | vuln | CVE-2020-8644 | **yes** | critical | real | 2026-12-10 | unset | 2026-12-10 |
+| `plex-media-server-1.43.3.10828-cve-2026-96652` | web-apps | — | vuln | CVE-2026-96652, CVE-2026-96654, CVE-2026-96656, GHSA-5p7w-r379-3c2m | **yes** | high | real | 2026-12-24 | scanner | 2026-12-24 |
 | `primefaces-5.3-cve-2017-1000486` | web-apps | — | vuln | CVE-2017-1000486 | **yes** | critical | real | 2026-12-11 | unset | 2026-12-11 |
 | `projectsend-r1605-cve-2024-11680` | web-apps | — | vuln | CVE-2024-11680 | **yes** | critical | real | 2026-12-10 | scanner | 2026-12-10 |
 | `pyload-0.5.0b3.dev30-cve-2023-0297` | web-apps | — | vuln | CVE-2023-0297 | no | critical | real | 2026-12-22 | custom-only | 2026-12-22 |
@@ -238,6 +270,8 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `roundcube-1.4.11-cve-2021-44026` | web-apps | — | vuln | CVE-2021-44026 | **yes** | critical | real | 2026-12-10 | custom-only | 2026-12-10 |
 | `roundcube-1.4.3-cve-2020-12641` | web-apps | — | vuln | CVE-2020-12641 | **yes** | critical | real | 2026-11-21 | unset | 2026-11-21 |
 | `roundcube-1.6.10-cve-2025-49113` | web-apps | — | vuln | CVE-2025-49113 | **yes** | critical | real | 2026-11-21 | scanner | 2026-11-21 |
+| `roundcube-1.6.11-cve-2025-68461` | web-apps | — | vuln | CVE-2025-68461 | **yes** | high | real | 2026-12-24 | scanner | 2026-12-24 |
+| `roundcube-1.6.7-cve-2024-42009` | web-apps | — | vuln | CVE-2024-42009 | **yes** | critical | real | 2026-12-24 | scanner | 2026-12-24 |
 | `ruby-4.0.9-rails-cve-2026-132825` | web-apps | `ruby2shell` · ruby-4-0 ★ | vuln | CVE-2026-132825 | no | critical | real | 2026-11-20 | unset | 2026-11-19 |
 | `chatwoot-4.20.0-cve-2026-132825` | web-apps | `ruby2shell` · chatwoot-4-20 | vuln | CVE-2026-132825 | no | critical | real | 2026-11-20 | unset | 2026-11-20 |
 | `gitlab-19.6.0-cve-2026-132825` | web-apps | `ruby2shell` · gitlab-19-6 | vuln | CVE-2026-132825 | no | critical | real | 2026-11-20 | custom-only | 2026-11-20 |
@@ -253,6 +287,7 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `solr-8.11.0-log4j-cve-2021-44228` | web-apps | — | vuln | CVE-2021-44228 | **yes** | critical | real | 2026-11-21 | scanner | 2026-11-21 |
 | `solr-8.3.0-cve-2019-17558` | web-apps | — | vuln | CVE-2019-17558 | **yes** | high | real | 2026-11-20 | scanner | 2026-11-21 |
 | `solr-8.8.1-cve-2021-27905` | web-apps | — | vuln | CVE-2021-27905 | no | critical | real | 2026-12-22 | custom-only | 2026-12-22 |
+| `solr-9.6.1-cve-2024-45216` | web-apps | — | vuln | CVE-2024-45216 | no | critical | real | 2026-12-24 | scanner | 2026-12-24 |
 | `spreadsheet-parseexcel-0.65-cve-2023-7101` | web-apps | — | vuln | CVE-2023-7101 | **yes** | high | real | 2026-11-21 | custom-only | 2026-11-21 |
 | `spring-boot-actuator-env-exposure` | web-apps | — | exposure | VS-EXPOSED-SPRING-ENV | no | medium | real | 2026-11-20 | scanner | 2026-11-21 |
 | `spring-boot-jolokia-exposure` | web-apps | — | misconfig | VS-EXPOSED-JOLOKIA | no | high | real | 2026-11-20 | scanner | 2026-11-21 |
@@ -275,13 +310,17 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `struts2-2.5.25-cve-2020-17530` | web-apps | — | vuln | CVE-2020-17530 | **yes** | critical | real | 2026-11-21 | scanner | 2026-11-21 |
 | `supervisor-3.3.2-cve-2017-11610` | web-apps | — | vuln | CVE-2017-11610, GHSA-x7c8-4x3h-874w | no | high | real | 2026-12-22 | scanner | 2026-12-22 |
 | `systeminformation-5.3.0-cve-2021-21315` | web-apps | — | vuln | CVE-2021-21315, GHSA-2m8v-572m-ff2v | **yes** | high | real | 2026-11-21 | scanner | 2026-11-21 |
+| `teamcity-2023.05.3-cve-2023-42793` | web-apps | — | vuln | CVE-2023-42793 | **yes** | critical | real | 2026-12-23 | scanner | 2026-12-24 |
+| `teamcity-2023.11.3-cve-2024-27198` | web-apps | — | vuln | CVE-2024-27198, CVE-2024-27199 | **yes** | critical | real | 2026-12-23 | scanner | 2026-12-24 |
 | `thinkphp-5.0.22-cve-2019-9082` | web-apps | — | vuln | CVE-2019-9082 | **yes** | critical | real | 2026-12-09 | scanner | 2026-12-10 |
 | `tiki-21.1-cve-2020-15906` | web-apps | — | vuln | CVE-2020-15906 | no | critical | real | 2026-12-22 | scanner | 2026-12-22 |
 | `typo3-13.4.39-cve-2026-125160` | web-apps | — | vuln | CVE-2026-125160 | **yes** | medium | real | 2026-12-10 | custom-only | 2026-12-10 |
 | `vite-6.2.2-cve-2025-30208` | web-apps | — | vuln | CVE-2025-30208, GHSA-x574-m823-4x7w | no | medium | real | 2026-12-22 | scanner | 2026-12-22 |
 | `vite-6.2.3-cve-2025-31125` | web-apps | — | vuln | CVE-2025-31125, GHSA-4r4m-qw57-chr8 | **yes** | medium | real | 2026-12-09 | scanner | 2026-12-10 |
+| `vite-6.4.5-cve-2026-140097` | web-apps | — | vuln | CVE-2026-140097, GHSA-p4f5-76q4-ffq7 | **yes** | critical | real | 2026-12-23 | scanner | 2026-12-24 |
 | `wazuh-4.9.0-cve-2025-24016` | web-apps | — | vuln | CVE-2025-24016 | **yes** | critical | real | 2026-11-21 | unset | 2026-11-21 |
 | `webmin-1.920-cve-2019-15107` | web-apps | — | vuln | CVE-2019-15107 | **yes** | critical | real | 2026-11-20 | scanner | 2026-11-21 |
+| `wing-ftp-server-7.4.0-cve-2025-47812` | web-apps | — | vuln | CVE-2025-47812, CVE-2025-47813 | **yes** | critical | real | 2026-12-24 | scanner | 2026-12-24 |
 | `wordpress-7.1.3-cve-2026-119977` | web-apps | — | vuln | CVE-2026-119977 | **yes** | high | real | 2026-12-10 | scanner | 2026-12-10 |
 | `wordpress-cve-2026-60137-wp-query-sqli` | web-apps | — | vuln | CVE-2026-60137 | **yes** | medium | real | 2026-11-21 | custom-only | 2026-11-21 |
 | `wordpress-cve-2026-63030-batch-rce` | web-apps | — | vuln | CVE-2026-63030 | **yes** | critical | real | 2026-11-21 | scanner | 2026-11-21 |
@@ -312,6 +351,7 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `bash-4.3.25-cgi-cve-2014-7169` | web-servers | — | vuln | CVE-2014-7169 | **yes** | critical | real | 2026-12-10 | custom-only | 2026-12-10 |
 | `bash-4.3.26-cgi-cve-2014-6278` | web-servers | — | vuln | CVE-2014-6278 | **yes** | critical | real | 2026-12-10 | custom-only | 2026-12-10 |
 | `goahead-3.6.4-cve-2017-17562` | web-servers | — | vuln | CVE-2017-17562 | **yes** | high | real | 2026-11-21 | scanner | 2026-11-21 |
+| `hfs-2.3b-cve-2014-6287` | web-servers | — | vuln | CVE-2014-6287 | **yes** | critical | real | 2026-12-23 | scanner | 2026-12-24 |
 | `hfs-2.3m-cve-2024-23692` | web-servers | — | vuln | CVE-2024-23692 | **yes** | critical | real | 2026-12-11 | custom-only | 2026-12-22 |
 | `hfs-3.2.0-cve-2026-61500` | web-servers | — | vuln | CVE-2026-61500 | **yes** | critical | real | 2026-12-10 | scanner | 2026-12-10 |
 | `jboss-5.1.0-console-cve-2010-0738` | web-servers | — | vuln, misconfig | CVE-2010-0738, CVE-2010-1428 | **yes** | high | real | 2026-12-11 | unset | 2026-12-11 |
@@ -342,5 +382,6 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `tomcat-8.5.21-put-jsp-cve-2017-12617` | web-servers | — | vuln | CVE-2017-12617 | **yes** | high | real | 2026-11-20 | scanner | 2026-11-21 |
 | `tomcat-9.0.116-cve-2026-34486` | web-servers | — | vuln | CVE-2026-34486, GHSA-69r9-qgr7-g2wj | **yes** | critical | real | 2026-12-09 | scanner | 2026-12-09 |
 | `tomcat-9.0.30-ajp-cve-2020-1938` | web-servers | — | vuln | CVE-2020-1938 | **yes** | critical | real | 2026-11-20 | scanner | 2026-11-21 |
+| `tomcat-9.0.80-trailer-cve-2023-45648` | web-servers | — | vuln | CVE-2023-45648 | **yes** | medium | real | 2026-12-24 | scanner | 2026-12-24 |
 | `tomcat-9.0.98-partial-put-cve-2025-24813` | web-servers | — | vuln | CVE-2025-24813 | **yes** | critical | real | 2026-11-20 | unset | 2026-11-21 |
 | `uwsgi-2.0.16-php-cve-2018-7490` | web-servers | — | vuln | CVE-2018-7490 | no | high | real | 2026-12-22 | scanner | 2026-12-22 |
