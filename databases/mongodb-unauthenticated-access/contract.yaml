@@ -1,0 +1,69 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: mongodb-unauthenticated-access
+  summary: >-
+    MongoDB started without access control (no --auth and no
+    security.authorization) and bound to every interface, so any network
+    client can list the databases and read or write any collection without
+    credentials (CWE-306). The patched state turns authorization on and
+    creates one admin user, nothing else. Verified benignly by listing the
+    databases, reading a seeded canary document and writing, reading back
+    and deleting one probe document.
+  vuln_refs: [VS-MISCONF-MONGODB-UNAUTH]
+  cwe: [CWE-306]
+  severity: high
+  class: [misconfig, exposure]
+  tags: [mongodb, database, unauth, missing-authentication, misconfiguration, config-axis]
+  references:
+    - https://www.mongodb.com/docs/manual/tutorial/enable-authentication/
+    - https://www.mongodb.com/docs/manual/administration/security-checklist/
+    - https://cwe.mitre.org/data/definitions/306.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:mongodb-unauth"]
+  verified_on:
+    date: "2026-12-24"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: image
+  image: mongo:8.0.40
+  digest: sha256:409c6c0c62512e19f2b24460e17d5114ed147d555ef4b782d72c902cb816c81c
+
+service:
+  ports:
+    - { container: 27017, protocol: tcp }
+  healthcheck:
+    tcp: { port: 27017 }
+    timeout: 120s
+
+states:
+  vulnerable:
+    overlay:
+      - { src: files/common/vs-seed.js, dest: /docker-entrypoint-initdb.d/vs-seed.js, mode: "0644" }
+      - { src: files/common/vs-probe.js, dest: /opt/vs/vs-probe.js, mode: "0644" }
+    verify:
+      - exec:
+          run: "mongosh --nodb --quiet /opt/vs/vs-probe.js"
+          expect_exit: 0
+          timeout: 60
+          stdout_matches: '^target: non-loopback yes\nunauth listDatabases: ok names=admin,config,local,vsdemo\nunauth find: ok token=vs-canary-7c1e4b9a2f63\nunauth write: ok readback=1337 deleted=1\nauth: skipped, no credentials configured\s*$'
+  patched:
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: vsadmin
+      MONGO_INITDB_ROOT_PASSWORD: vs-4Hq8ZtN2wLx7RbK5
+    overlay:
+      - { src: files/common/vs-seed.js, dest: /docker-entrypoint-initdb.d/vs-seed.js, mode: "0644" }
+      - { src: files/common/vs-probe.js, dest: /opt/vs/vs-probe.js, mode: "0644" }
+    verify:
+      - exec:
+          run: "mongosh --nodb --quiet /opt/vs/vs-probe.js"
+          expect_exit: 0
+          timeout: 60
+          stdout_matches: '^target: non-loopback yes\nunauth listDatabases: error code=13 codeName=Unauthorized\nunauth find: error code=13 codeName=Unauthorized\nunauth write: error code=13 codeName=Unauthorized\nauth listDatabases: ok names=admin,config,local,vsdemo\nauth find: ok token=vs-canary-7c1e4b9a2f63\nauth leftovers: ok vsprobe=0\s*$'
