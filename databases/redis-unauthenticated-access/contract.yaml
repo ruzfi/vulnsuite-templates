@@ -1,0 +1,99 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: redis-unauthenticated-access
+  summary: >-
+    Redis started from a redis.conf that binds every interface, turns protected
+    mode off and sets no requirepass, so any network client can run every
+    command without authenticating: read and write keys, read the server
+    configuration and reach CONFIG SET (CWE-306). The patched state adds
+    requirepass and nothing else. Verified benignly by reading INFO and
+    CONFIG GET and by writing, reading back and deleting one canary key.
+  vuln_refs: [VS-MISCONF-REDIS-UNAUTH]
+  cwe: [CWE-306]
+  severity: high
+  class: [misconfig, exposure]
+  tags: [redis, unauth, missing-authentication, misconfiguration, config-axis]
+  references:
+    - https://redis.io/docs/latest/operate/oss_and_stack/management/security/
+    - https://redis.io/docs/latest/commands/auth/
+    - https://cwe.mitre.org/data/definitions/306.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:exposed-redis", "nuclei:redis-default-logins"]
+  verified_on:
+    date: "2026-12-24"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: image
+  image: redis:7.2.17
+  digest: sha256:6a8e28edea75d4d5e9c98447447cc6c69f5ddb451f79177b10d76e877a6bdee5
+
+service:
+  ports:
+    - { container: 6379, protocol: redis }
+  command: ["redis-server", "/usr/local/etc/redis/redis.conf"]
+  healthcheck:
+    tcp: { port: 6379 }
+    timeout: 60s
+
+states:
+  vulnerable:
+    overlay:
+      - { src: files/vulnerable/redis.conf, dest: /usr/local/etc/redis/redis.conf, mode: "0644" }
+    verify:
+      - net:
+          port: 6379
+          timeout: 10
+          steps:
+            - send: "*1\r\n$4\r\nPING\r\n"
+              expect: "^\\+PONG\\r\\n"
+            - send: "*2\r\n$4\r\nINFO\r\n$6\r\nserver\r\n"
+              expect: "redis_version:7\\.2\\.17\\r\\n[\\s\\S]*tcp_port:6379\\r\\n"
+              expect_absent: "NOAUTH"
+            - send: "*3\r\n$6\r\nCONFIG\r\n$3\r\nGET\r\n$3\r\ndir\r\n"
+              expect: "^\\*2\\r\\n\\$3\\r\\ndir\\r\\n\\$5\\r\\n/data\\r\\n"
+            - send: "*3\r\n$6\r\nCONFIG\r\n$3\r\nGET\r\n$11\r\nrequirepass\r\n"
+              expect: "^\\*2\\r\\n\\$11\\r\\nrequirepass\\r\\n\\$0\\r\\n\\r\\n"
+            - send: "*3\r\n$3\r\nSET\r\n$8\r\nvs:probe\r\n$4\r\n1337\r\n"
+              expect: "^\\+OK\\r\\n"
+            - send: "*2\r\n$3\r\nGET\r\n$8\r\nvs:probe\r\n"
+              expect: "^\\$4\\r\\n1337\\r\\n"
+            - send: "*2\r\n$3\r\nDEL\r\n$8\r\nvs:probe\r\n"
+              expect: "^:1\\r\\n"
+  patched:
+    overlay:
+      - { src: files/patched/redis.conf, dest: /usr/local/etc/redis/redis.conf, mode: "0644" }
+    verify:
+      - net:
+          port: 6379
+          timeout: 10
+          steps:
+            - send: "*1\r\n$4\r\nPING\r\n"
+              expect: "^-NOAUTH Authentication required\\.\\r\\n"
+            - send: "*2\r\n$4\r\nINFO\r\n$6\r\nserver\r\n"
+              expect: "^-NOAUTH Authentication required\\.\\r\\n"
+              expect_absent: "redis_version"
+            - send: "*3\r\n$6\r\nCONFIG\r\n$3\r\nGET\r\n$3\r\ndir\r\n"
+              expect: "^-NOAUTH Authentication required\\.\\r\\n"
+              expect_absent: "/data"
+            - send: "*3\r\n$3\r\nSET\r\n$8\r\nvs:probe\r\n$4\r\n1337\r\n"
+              expect: "^-NOAUTH Authentication required\\.\\r\\n"
+            - send: "*2\r\n$4\r\nAUTH\r\n$8\r\nvs-wrong\r\n"
+              expect: "^-WRONGPASS "
+            - send: "*2\r\n$4\r\nAUTH\r\n$19\r\nvs-9fK2rT7mQx4LbW8d\r\n"
+              expect: "^\\+OK\\r\\n"
+            - send: "*1\r\n$4\r\nPING\r\n"
+              expect: "^\\+PONG\\r\\n"
+            - send: "*2\r\n$4\r\nINFO\r\n$6\r\nserver\r\n"
+              expect: "redis_version:7\\.2\\.17\\r\\n[\\s\\S]*tcp_port:6379\\r\\n"
+            - send: "*3\r\n$6\r\nCONFIG\r\n$3\r\nGET\r\n$3\r\ndir\r\n"
+              expect: "^\\*2\\r\\n\\$3\\r\\ndir\\r\\n\\$5\\r\\n/data\\r\\n"
+            - send: "*2\r\n$3\r\nGET\r\n$8\r\nvs:probe\r\n"
+              expect: "^\\$-1\\r\\n"
