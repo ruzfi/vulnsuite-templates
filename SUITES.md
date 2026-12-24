@@ -19,7 +19,7 @@ misconfig-sweep — every misconfiguration-class target in the corpus. A single 
 
 Selectors: `-class misconfig`
 
-Members: **12** default, **12** with `-variants`.
+Members: **13** default, **13** with `-variants`.
 
 | Target | Category | Via | Default |
 | --- | --- | --- | --- |
@@ -30,6 +30,7 @@ Members: **12** default, **12** with `-variants`.
 | `graphql-introspection-enabled` | web-apps | -class misconfig | ✓ |
 | `langflow-1.6.9-cve-2025-34291` | web-apps | -class misconfig | ✓ |
 | `nodejs-inspector-exposure` | web-apps | -class misconfig | ✓ |
+| `solr-8.2.0-cve-2019-12409` | web-apps | -class misconfig | ✓ |
 | `sonarqube-8.4.2-cve-2020-27986` | web-apps | -class misconfig | ✓ |
 | `spring-boot-jolokia-exposure` | web-apps | -class misconfig | ✓ |
 | `wp-yoast-seo-author-sitemap-user-enumeration` | web-apps | -class misconfig | ✓ |
@@ -63,7 +64,7 @@ nightly — broad nightly coverage set. Both shipped variant families plus every
 
 Selectors: `php2shell`, `sshole`, `-class misconfig`, `-class exposure`
 
-Members: **20** default, **30** with `-variants`.
+Members: **21** default, **31** with `-variants`.
 
 | Target | Category | Via | Default |
 | --- | --- | --- | --- |
@@ -86,6 +87,7 @@ Members: **20** default, **30** with `-variants`.
 | `graphql-introspection-enabled` | web-apps | -class misconfig | ✓ |
 | `langflow-1.6.9-cve-2025-34291` | web-apps | -class misconfig | ✓ |
 | `nodejs-inspector-exposure` | web-apps | -class misconfig | ✓ |
+| `solr-8.2.0-cve-2019-12409` | web-apps | -class misconfig | ✓ |
 | `sonarqube-8.4.2-cve-2020-27986` | web-apps | -class misconfig | ✓ |
 | `spring-boot-jolokia-exposure` | web-apps | -class misconfig | ✓ |
 | `wp-yoast-seo-author-sitemap-user-enumeration` | web-apps | -class misconfig | ✓ |
