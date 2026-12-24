@@ -1,0 +1,155 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: elasticsearch-unauthenticated-access
+  summary: >-
+    Elasticsearch node reachable from the network with the security features
+    turned off (xpack.security.enabled: false), so the REST API answers any
+    client without credentials: cluster information, the index list and
+    reading or writing any document (CWE-306). The patched state turns
+    security on with a password for the built-in elastic user, nothing else.
+    Verified benignly by reading the cluster info, the index list and a
+    seeded canary document and by writing, reading back and deleting one
+    probe document.
+  vuln_refs: [VS-MISCONF-ELASTICSEARCH-UNAUTH]
+  cwe: [CWE-306]
+  severity: high
+  class: [misconfig, exposure]
+  tags: [elasticsearch, database, unauth, missing-authentication, misconfiguration, config-axis]
+  references:
+    - https://www.elastic.co/guide/en/elasticsearch/reference/8.19/security-settings.html
+    - https://www.elastic.co/guide/en/elasticsearch/reference/8.19/security-basic-setup.html
+    - https://www.elastic.co/guide/en/elasticsearch/reference/8.19/docker.html
+    - https://cwe.mitre.org/data/definitions/306.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:elasticsearch"]
+  verified_on:
+    date: "2026-12-24"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: image
+  image: docker.elastic.co/elasticsearch/elasticsearch:8.19.26
+  digest: sha256:d71769f4e1145dca3794a04ddcd67e12f1299048b3232025e55feda799904a5d
+
+service:
+  ports:
+    - { container: 9200, protocol: http }
+  user: "1000:0"
+  environment:
+    discovery.type: single-node
+    cluster.name: vulnsuite-es-unauthenticated-access
+    xpack.security.http.ssl.enabled: "false"
+    cluster.routing.allocation.disk.threshold_enabled: "false"
+    ES_JAVA_OPTS: "-Xms512m -Xmx512m"
+  healthcheck:
+    tcp: { port: 9200 }
+    timeout: 240s
+
+states:
+  vulnerable:
+    environment:
+      xpack.security.enabled: "false"
+    overlay:
+      - { src: files/common/vs-seed.sh, dest: /opt/vulnsuite/vs-seed.sh, mode: "0755" }
+    seed:
+      - run: /opt/vulnsuite/vs-seed.sh
+    verify:
+      - http:
+          path: "/"
+          status: 200
+          body_matches: '"cluster_name" : "vulnsuite-es-unauthenticated-access"[\s\S]*"number" : "8\.19\.26"'
+          body_absent: security_exception
+      - http:
+          path: "/_cat/indices"
+          status: 200
+          body_matches: 'open\s+vsdemo\s'
+          body_absent: security_exception
+      - http:
+          path: "/vsdemo/_doc/vs-canary"
+          status: 200
+          body_matches: '"token":"vs-canary-3e8a51c7d04b"'
+      - http:
+          method: PUT
+          path: "/vsprobe/_doc/vs-probe?refresh=true"
+          headers:
+            Content-Type: application/json
+          body: '{"value":1337}'
+          status: 201
+          body_matches: '"result":"created"'
+      - http:
+          path: "/vsprobe/_doc/vs-probe"
+          status: 200
+          body_matches: '"_source":\{"value":1337\}'
+      - http:
+          method: DELETE
+          path: "/vsprobe"
+          status: 200
+          body_matches: '"acknowledged":true'
+  patched:
+    environment:
+      xpack.security.enabled: "true"
+      ELASTIC_PASSWORD: vs-7Lm3QxV9dTn4KzR6
+    overlay:
+      - { src: files/common/vs-seed.sh, dest: /opt/vulnsuite/vs-seed.sh, mode: "0755" }
+    seed:
+      - run: /opt/vulnsuite/vs-seed.sh
+    verify:
+      - http:
+          path: "/"
+          status: 401
+          body_matches: '"type":"security_exception","reason":"missing authentication credentials for REST request \[/\]"'
+          body_absent: cluster_name
+          header_matches:
+            WWW-Authenticate: 'Basic realm="security"'
+      - http:
+          path: "/_cat/indices"
+          status: 401
+          body_matches: '"type":"security_exception"'
+          body_absent: vsdemo
+      - http:
+          path: "/vsdemo/_doc/vs-canary"
+          status: 401
+          body_matches: '"type":"security_exception"'
+          body_absent: vs-canary-3e8a51c7d04b
+      - http:
+          method: PUT
+          path: "/vsprobe/_doc/vs-probe?refresh=true"
+          headers:
+            Content-Type: application/json
+          body: '{"value":1337}'
+          status: 401
+          body_matches: '"type":"security_exception"'
+          body_absent: '"result"'
+      - http:
+          path: "/"
+          headers:
+            Authorization: "Basic ZWxhc3RpYzp2cy13cm9uZw=="
+          status: 401
+          body_matches: '"type":"security_exception","reason":"unable to authenticate user \[elastic\] for REST request \[/\]"'
+          body_absent: cluster_name
+      - http:
+          path: "/"
+          headers:
+            Authorization: "Basic ZWxhc3RpYzp2cy03TG0zUXhWOWRUbjRLelI2"
+          status: 200
+          body_matches: '"cluster_name" : "vulnsuite-es-unauthenticated-access"[\s\S]*"number" : "8\.19\.26"'
+      - http:
+          path: "/_cat/indices"
+          headers:
+            Authorization: "Basic ZWxhc3RpYzp2cy03TG0zUXhWOWRUbjRLelI2"
+          status: 200
+          body_matches: 'open\s+vsdemo\s'
+          body_absent: vsprobe
+      - http:
+          path: "/vsdemo/_doc/vs-canary"
+          headers:
+            Authorization: "Basic ZWxhc3RpYzp2cy03TG0zUXhWOWRUbjRLelI2"
+          status: 200
+          body_matches: '"token":"vs-canary-3e8a51c7d04b"'
