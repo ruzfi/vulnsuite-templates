@@ -1,0 +1,148 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: etcd-unauthenticated-access
+  summary: >-
+    etcd v3 serving its client API on every interface with authentication
+    left disabled (the default), so any network client can read every key,
+    which is often where cluster secrets live, and write or delete keys
+    without credentials (CWE-306). The patched state creates a root user and
+    runs auth enable at startup, nothing else. Verified benignly over the
+    HTTP gRPC gateway by reading a seeded canary key and by writing, reading
+    back and deleting one probe key.
+  vuln_refs: [VS-MISCONF-ETCD-UNAUTH]
+  cwe: [CWE-306]
+  severity: high
+  class: [misconfig, exposure]
+  tags: [etcd, database, unauth, missing-authentication, misconfiguration, config-axis]
+  references:
+    - https://etcd.io/docs/v3.5/op-guide/authentication/rbac/
+    - https://etcd.io/docs/v3.5/op-guide/security/
+    - https://etcd.io/docs/v3.5/dev-guide/api_grpc_gateway/
+    - https://cwe.mitre.org/data/definitions/306.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:http-etcd-unauthenticated-api-v3"]
+  verified_on:
+    date: "2026-12-24"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: image
+  image: quay.io/coreos/etcd:v3.5.4
+  digest: sha256:795d8660c48c439a7c3764c2330ed9222ab5db5bb524d8d0607cac76f7ba82a3
+
+service:
+  ports:
+    - { container: 2379, protocol: http }
+  command: [etcd, --data-dir, /var/lib/etcd, --listen-client-urls, "http://0.0.0.0:2379", --advertise-client-urls, "http://0.0.0.0:2379"]
+  healthcheck:
+    http: { path: /version, status: 200 }
+    timeout: 60s
+
+states:
+  vulnerable:
+    seed:
+      - run: |
+          set -e
+          etcdctl put /vsdemo/canary vs-canary-5d81c3e7a942
+    verify:
+      - http:
+          method: POST
+          path: /v3/kv/range
+          headers: { Content-Type: application/json }
+          body: '{"key":"L3ZzZGVtby9jYW5hcnk="}'
+          status: 200
+          body_matches: '"key":"L3ZzZGVtby9jYW5hcnk=",[^}]*"value":"dnMtY2FuYXJ5LTVkODFjM2U3YTk0Mg=="'
+          body_absent: "user name is empty"
+      - http:
+          method: POST
+          path: /v3/kv/put
+          headers: { Content-Type: application/json }
+          body: '{"key":"L3ZzZGVtby92c3Byb2Jl","value":"MTMzNw=="}'
+          status: 200
+          body_matches: '^\{"header":\{[^}]*"revision":"[0-9]+"'
+      - http:
+          method: POST
+          path: /v3/kv/range
+          headers: { Content-Type: application/json }
+          body: '{"key":"L3ZzZGVtby92c3Byb2Jl"}'
+          status: 200
+          body_matches: '"key":"L3ZzZGVtby92c3Byb2Jl",[^}]*"value":"MTMzNw=="'
+      - http:
+          method: POST
+          path: /v3/kv/deleterange
+          headers: { Content-Type: application/json }
+          body: '{"key":"L3ZzZGVtby92c3Byb2Jl"}'
+          status: 200
+          body_matches: '"deleted":"1"'
+      - http:
+          method: POST
+          path: /v3/auth/authenticate
+          headers: { Content-Type: application/json }
+          body: '{"name":"root","password":"vs-wrong"}'
+          status: 400
+          body_matches: "etcdserver: authentication is not enabled"
+  patched:
+    seed:
+      - run: |
+          set -e
+          etcdctl put /vsdemo/canary vs-canary-5d81c3e7a942
+          etcdctl role add root
+          etcdctl user add root:vs-7Tg3VxP9cJm2QhR6
+          etcdctl user grant-role root root
+          etcdctl auth enable
+    verify:
+      - http:
+          method: POST
+          path: /v3/kv/range
+          headers: { Content-Type: application/json }
+          body: '{"key":"L3ZzZGVtby9jYW5hcnk="}'
+          status: 400
+          body_matches: "etcdserver: user name is empty"
+          body_absent: "dnMtY2FuYXJ5LTVkODFjM2U3YTk0Mg=="
+      - http:
+          method: POST
+          path: /v3/kv/put
+          headers: { Content-Type: application/json }
+          body: '{"key":"L3ZzZGVtby92c3Byb2Jl","value":"MTMzNw=="}'
+          status: 400
+          body_matches: "etcdserver: user name is empty"
+          body_absent: '"revision"'
+      - http:
+          method: POST
+          path: /v3/kv/deleterange
+          headers: { Content-Type: application/json }
+          body: '{"key":"L3ZzZGVtby92c3Byb2Jl"}'
+          status: 400
+          body_matches: "etcdserver: user name is empty"
+          body_absent: '"deleted"'
+      - http:
+          method: POST
+          path: /v3/auth/authenticate
+          headers: { Content-Type: application/json }
+          body: '{"name":"root","password":"vs-wrong"}'
+          status: 400
+          body_matches: "etcdserver: authentication failed, invalid user ID or password"
+      - http:
+          method: POST
+          path: /v3/auth/authenticate
+          headers: { Content-Type: application/json }
+          body: '{"name":"root","password":"vs-7Tg3VxP9cJm2QhR6"}'
+          status: 200
+          body_matches: '"token":"[A-Za-z]+\.[0-9]+"'
+      - exec:
+          run: |
+            ip="$(hostname -i | awk '{print $1}')"
+            ep="http://$ip:2379"
+            case "$ip" in 127.*|"") echo "target: non-loopback no" ;; *) echo "target: non-loopback yes" ;; esac
+            echo "canary: $(etcdctl --endpoints "$ep" --user root:vs-7Tg3VxP9cJm2QhR6 get --print-value-only /vsdemo/canary)"
+            echo "vsprobe: $(etcdctl --endpoints "$ep" --user root:vs-7Tg3VxP9cJm2QhR6 get --count-only --write-out=fields /vsdemo/vsprobe | grep Count)"
+          expect_exit: 0
+          timeout: 30
+          stdout_matches: '^target: non-loopback yes\ncanary: vs-canary-5d81c3e7a942\nvsprobe: "Count" : 0\s*$'
