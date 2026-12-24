@@ -1,0 +1,75 @@
+apiVersion: vulnsuite/v1
+kind: Target
+metadata:
+  id: jupyter-notebook-unauthenticated-access
+  summary: >-
+    Jupyter Notebook requires a token by default, but starting the server with
+    an empty token and no password disables authentication: any network client
+    can use the REST API and open a terminal or a kernel, which is remote code
+    execution by design (CWE-306). Verified by creating and deleting a terminal
+    without credentials, never by running a command in it.
+  vuln_refs: [VS-MISCONF-JUPYTER-NOAUTH]
+  cwe: [CWE-306]
+  severity: critical
+  class: [misconfig]
+  tags: [jupyter, notebook, python, unauth, rce, misconfiguration, config-axis]
+  references:
+    - https://jupyter-server.readthedocs.io/en/latest/operators/security.html
+    - https://jupyter-server.readthedocs.io/en/latest/operators/public-server.html
+    - https://cwe.mitre.org/data/definitions/306.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:unauth-jupyter-lab", "nuclei:jupyter-notebooks-exposed", "nuclei:jupyter-notebook-rce"]
+  verified_on:
+    date: "2026-12-24"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: build
+  context: src
+  dockerfile: Dockerfile
+
+service:
+  ports: [ { container: 8888, protocol: http } ]
+  healthcheck:
+    http: { path: /api, status: 200 }
+    timeout: 90s
+
+states:
+  vulnerable:
+    command: [jupyter, notebook, "--ip=0.0.0.0", "--port=8888", "--no-browser", "--ServerApp.token=", "--ServerApp.password="]
+    verify:
+      - http:
+          method: GET
+          path: "/api/contents"
+          status: 200
+          header_matches: { Content-Type: "application/json" }
+          body_matches: '"type":\s*"directory"'
+      - exec:
+          run: /usr/local/bin/vs-api-probe
+          expect_exit: 0
+          stdout_matches: '^client: anonymous\ntree: 200 page served\nxsrf-cookie: held\ncontents: 200 directory model\nterminals-before: 200 listed\nterminal-create: 200 created\nshell-process: spawned\nterminal-listed: yes\nterminal-delete: 204\nshell-process: gone\nterminals-after: same as before\n$'
+          timeout: 60
+  patched:
+    command: [jupyter, notebook, "--ip=0.0.0.0", "--port=8888", "--no-browser", "--ServerApp.token=3f9c1e7a52b84d06a1c9e0f47b6d28a53e1f7c9042ab6d85"]
+    verify:
+      - http:
+          method: GET
+          path: "/api/contents"
+          status: 403
+          body_matches: '"message":\s*"Forbidden"'
+          body_absent: '"type":\s*"directory"'
+      - exec:
+          run: /usr/local/bin/vs-api-probe
+          expect_exit: 0
+          stdout_matches: '^client: anonymous\ntree: 302 location=/login\?next=%2Ftree\nxsrf-cookie: held\ncontents: 403 message=Forbidden\nterminals-before: 403 message=Forbidden\nterminal-create: 403 message=Forbidden\nshell-process: none spawned\n$'
+          timeout: 60
+      - exec:
+          run: /usr/local/bin/vs-api-probe --token 3f9c1e7a52b84d06a1c9e0f47b6d28a53e1f7c9042ab6d85
+          expect_exit: 0
+          stdout_matches: '^client: token\ntree: 200 page served\ncontents: 200 directory model\nterminals-before: 200 listed\nterminal-create: 200 created\nshell-process: spawned\nterminal-listed: yes\nterminal-delete: 204\nshell-process: gone\nterminals-after: same as before\n$'
+          timeout: 60
