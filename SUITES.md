@@ -19,15 +19,24 @@ misconfig-sweep — every misconfiguration-class target in the corpus. A single 
 
 Selectors: `-class misconfig`
 
-Members: **13** default, **13** with `-variants`.
+Members: **22** default, **22** with `-variants`.
 
 | Target | Category | Via | Default |
 | --- | --- | --- | --- |
+| `elasticsearch-unauthenticated-access` | databases | -class misconfig | ✓ |
+| `etcd-unauthenticated-access` | databases | -class misconfig | ✓ |
+| `memcached-unauthenticated-access` | databases | -class misconfig | ✓ |
+| `mongodb-unauthenticated-access` | databases | -class misconfig | ✓ |
+| `redis-unauthenticated-access` | databases | -class misconfig | ✓ |
+| `rsync-unauthenticated-module-access` | network-services | -class misconfig | ✓ |
 | `apache-activemq-6.1.1-cve-2024-32114` | web-apps | -class misconfig | ✓ |
 | `apache-airflow-1.10.10-cve-2020-13927` | web-apps | -class misconfig | ✓ |
+| `apache-hadoop-yarn-unauthenticated-access` | web-apps | -class misconfig | ✓ |
 | `django-debug-enabled` | web-apps | -class misconfig | ✓ |
+| `docker-registry-unauthenticated-access` | web-apps | -class misconfig | ✓ |
 | `flask-werkzeug-debugger` | web-apps | -class misconfig | ✓ |
 | `graphql-introspection-enabled` | web-apps | -class misconfig | ✓ |
+| `jupyter-notebook-unauthenticated-access` | web-apps | -class misconfig | ✓ |
 | `langflow-1.6.9-cve-2025-34291` | web-apps | -class misconfig | ✓ |
 | `nodejs-inspector-exposure` | web-apps | -class misconfig | ✓ |
 | `solr-8.2.0-cve-2019-12409` | web-apps | -class misconfig | ✓ |
@@ -64,7 +73,7 @@ nightly — broad nightly coverage set. Both shipped variant families plus every
 
 Selectors: `php2shell`, `sshole`, `-class misconfig`, `-class exposure`
 
-Members: **21** default, **31** with `-variants`.
+Members: **30** default, **40** with `-variants`.
 
 | Target | Category | Via | Default |
 | --- | --- | --- | --- |
@@ -80,11 +89,20 @@ Members: **21** default, **31** with `-variants`.
 | `openssh-9.9p2-alpine-3.21-cve-2026-123158` | network-services | `sshole` | `-variants` |
 | `openssh-10.0p1-alpine-3.22-cve-2026-123158` | network-services | `sshole` | `-variants` |
 | `openssh-10.2p1-alpine-3.23-cve-2026-123158` | network-services | `sshole` | `-variants` |
+| `elasticsearch-unauthenticated-access` | databases | -class misconfig | ✓ |
+| `etcd-unauthenticated-access` | databases | -class misconfig | ✓ |
+| `memcached-unauthenticated-access` | databases | -class misconfig | ✓ |
+| `mongodb-unauthenticated-access` | databases | -class misconfig | ✓ |
+| `redis-unauthenticated-access` | databases | -class misconfig | ✓ |
+| `rsync-unauthenticated-module-access` | network-services | -class misconfig | ✓ |
 | `apache-activemq-6.1.1-cve-2024-32114` | web-apps | -class misconfig | ✓ |
 | `apache-airflow-1.10.10-cve-2020-13927` | web-apps | -class misconfig | ✓ |
+| `apache-hadoop-yarn-unauthenticated-access` | web-apps | -class misconfig | ✓ |
 | `django-debug-enabled` | web-apps | -class misconfig | ✓ |
+| `docker-registry-unauthenticated-access` | web-apps | -class misconfig | ✓ |
 | `flask-werkzeug-debugger` | web-apps | -class misconfig | ✓ |
 | `graphql-introspection-enabled` | web-apps | -class misconfig | ✓ |
+| `jupyter-notebook-unauthenticated-access` | web-apps | -class misconfig | ✓ |
 | `langflow-1.6.9-cve-2025-34291` | web-apps | -class misconfig | ✓ |
 | `nodejs-inspector-exposure` | web-apps | -class misconfig | ✓ |
 | `solr-8.2.0-cve-2019-12409` | web-apps | -class misconfig | ✓ |
