@@ -1,0 +1,113 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: memcached-unauthenticated-access
+  summary: >-
+    memcached started the default way, listening on every interface with no
+    authentication, so any network client can read the server statistics and
+    settings, list and read every cached key, and write or delete data
+    (CWE-306). The patched state starts the same server with --auth-file
+    (ASCII protocol authentication) and nothing else. Verified benignly by
+    reading version and stats settings and by writing, listing, reading back
+    and deleting one canary key.
+  vuln_refs: [VS-MISCONF-MEMCACHED-UNAUTH]
+  cwe: [CWE-306]
+  severity: high
+  class: [misconfig, exposure]
+  tags: [memcached, cache, unauth, missing-authentication, misconfiguration, config-axis]
+  references:
+    - https://docs.memcached.org/protocols/basic/
+    - https://github.com/memcached/memcached/blob/master/doc/protocol.txt
+    - https://github.com/memcached/memcached/wiki/ReleaseNotes1515
+    - https://cwe.mitre.org/data/definitions/306.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:memcached-stats"]
+  verified_on:
+    date: "2026-12-24"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: image
+  image: memcached:1.6.47
+  digest: sha256:7556bda7586467eb8af585e31bb15d105885ca3aab93e4f60c05178e3ca733ea
+
+service:
+  ports:
+    - { container: 11211, protocol: tcp }
+  healthcheck:
+    tcp: { port: 11211 }
+    timeout: 60s
+
+states:
+  vulnerable:
+    command: ["memcached"]
+    verify:
+      - net:
+          port: 11211
+          timeout: 10
+          steps:
+            - send: "version\r\n"
+              expect: "^VERSION 1\\.6\\.47\\r\\n"
+            - send: "stats settings\r\n"
+              read: 16384
+              expect: "STAT tcpport 11211\\r\\n[\\s\\S]*STAT auth_enabled_sasl no\\r\\nSTAT auth_enabled_ascii no\\r\\n"
+              expect_absent: "CLIENT_ERROR"
+            - send: "set vs_probe 0 0 4\r\n1337\r\n"
+              expect: "^STORED\\r\\n"
+            - send: "lru_crawler metadump all\r\n"
+              expect: "key=vs_probe exp=-1 "
+            - send: "get vs_probe\r\n"
+              expect: "VALUE vs_probe 0 4\\r\\n1337\\r\\nEND\\r\\n"
+            - send: "delete vs_probe\r\n"
+              expect: "^DELETED\\r\\n"
+            - send: "get vs_probe\r\n"
+              expect: "^END\\r\\n"
+  patched:
+    command: ["memcached", "--auth-file=/etc/memcached/auth"]
+    overlay:
+      - { src: files/patched/auth, dest: /etc/memcached/auth, mode: "0644" }
+    verify:
+      - net:
+          port: 11211
+          timeout: 10
+          steps:
+            - send: "version\r\n"
+              expect: "^CLIENT_ERROR unauthenticated\\r\\n"
+              expect_absent: "VERSION"
+            - send: "stats settings\r\n"
+              read: 16384
+              expect: "^CLIENT_ERROR unauthenticated\\r\\n"
+              expect_absent: "STAT "
+            - send: "lru_crawler metadump all\r\n"
+              expect: "^CLIENT_ERROR unauthenticated\\r\\n"
+            - send: "get vs_probe\r\n"
+              expect: "^CLIENT_ERROR unauthenticated\\r\\n"
+            - send: "delete vs_probe\r\n"
+              expect: "^CLIENT_ERROR unauthenticated\\r\\n"
+            - send: "set vs_probe 0 0 4\r\n1337\r\n"
+              expect: "^CLIENT_ERROR bad authentication token format\\r\\n"
+              expect_absent: "STORED"
+            - send: "set auth 0 0 16\r\nvsadmin vs-wrong\r\n"
+              expect: "^CLIENT_ERROR authentication failure\\r\\n"
+              expect_absent: "STORED"
+      - net:
+          port: 11211
+          timeout: 10
+          steps:
+            - send: "set auth 0 0 27\r\nvsadmin vs-6Jw3PzQ8nYc5TdR2\r\n"
+              expect: "^STORED\\r\\n"
+            - send: "version\r\n"
+              expect: "^VERSION 1\\.6\\.47\\r\\n"
+            - send: "stats settings\r\n"
+              read: 16384
+              expect: "STAT tcpport 11211\\r\\n[\\s\\S]*STAT auth_enabled_ascii /etc/memcached/auth\\r\\n"
+            - send: "get vs_probe\r\n"
+              expect: "^END\\r\\n"
+            - send: "get auth\r\n"
+              expect: "^END\\r\\n"
