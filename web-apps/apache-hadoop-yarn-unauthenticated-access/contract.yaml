@@ -1,0 +1,80 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: apache-hadoop-yarn-unauthenticated-access
+  summary: >-
+    An Apache Hadoop YARN ResourceManager in its default configuration puts no
+    authentication on its web endpoints: every request to the REST API on port
+    8088 is served as the static user dr.who, so any network client can ask for
+    an application id and submit an application whose launch command a
+    NodeManager then runs (CWE-306). The patched state turns on Hadoop's HTTP
+    authentication filter with anonymous access disallowed. Verified benignly
+    by submitting an application that writes one marker file, which the probe
+    removes.
+  vuln_refs: [VS-MISCONF-HADOOP-YARN-UNAUTH]
+  cwe: [CWE-306]
+  severity: critical
+  class: [misconfig]
+  tags: [apache, hadoop, yarn, unauth, rce, misconfiguration, config-axis, java]
+  references:
+    - https://hadoop.apache.org/docs/r3.4.3/hadoop-yarn/hadoop-yarn-site/ResourceManagerRest.html
+    - https://hadoop.apache.org/docs/r3.4.3/hadoop-project-dist/hadoop-common/HttpAuthentication.html
+    - https://hadoop.apache.org/docs/r3.4.3/hadoop-project-dist/hadoop-common/SecureMode.html
+    - https://cwe.mitre.org/data/definitions/306.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:hadoop-unauth-rce", "nuclei:yarn-resourcemanager-rce"]
+  verified_on:
+    date: "2026-12-24"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: build
+  context: src
+  dockerfile: Dockerfile
+
+service:
+  ports: [ { container: 8088, protocol: http } ]
+  healthcheck:
+    tcp: { port: 8088 }
+    timeout: 180s
+
+states:
+  vulnerable:
+    verify:
+      - http:
+          method: GET
+          path: "/ws/v1/cluster/info"
+          status: 200
+          header_matches: { Content-Type: "application/json" }
+          body_matches: '"hadoopVersion":"3\.4\.3"'
+      - exec:
+          run: /usr/local/bin/vs-yarn-probe
+          expect_exit: 0
+          stdout_matches: '^client: anonymous\nnew-application: 200 id issued\nsubmit: 202 accepted\ncontainer: ran, marker says vs-yarn-1337 by hadoop\nmarker: removed\napplication: user dr\.who, state FAILED\n$'
+          timeout: 180
+  patched:
+    overlay:
+      - { src: files/patched/core-site.xml, dest: core-site.xml }
+    verify:
+      - http:
+          method: GET
+          path: "/ws/v1/cluster/info"
+          status: 401
+          header_matches: { WWW-Authenticate: "^PseudoAuth$" }
+          body_absent: "hadoopVersion"
+      - exec:
+          run: /usr/local/bin/vs-yarn-probe
+          expect_exit: 0
+          stdout_matches: '^client: anonymous\nnew-application: 401\nsubmit: 401\ncontainer: not run\n$'
+          timeout: 60
+      - exec:
+          run: /usr/local/bin/vs-yarn-probe vsops
+          expect_exit: 0
+          stdout_matches: '^client: vsops\nnew-application: 200 id issued\nsubmit: 202 accepted\ncontainer: ran, marker says vs-yarn-1337 by hadoop\nmarker: removed\napplication: user vsops, state FAILED\n$'
+          timeout: 180
