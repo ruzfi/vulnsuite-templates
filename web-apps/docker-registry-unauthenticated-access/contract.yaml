@@ -1,0 +1,147 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: docker-registry-unauthenticated-access
+  summary: >-
+    A Docker Registry (CNCF Distribution) reachable on port 5000 with no auth
+    section configured, which is how the official image starts: any network
+    client can list the repositories through /v2/_catalog, pull every image
+    (application code and the secrets baked into its layers and config) and
+    push or overwrite images (CWE-306). The patched state turns on the
+    built-in htpasswd authentication and nothing else. Verified benignly by
+    listing the catalog, pulling one seeded image and opening and cancelling
+    a blob upload session, never by pushing or deleting content.
+  vuln_refs: [VS-MISCONF-DOCKER-REGISTRY-UNAUTH]
+  cwe: [CWE-306]
+  severity: high
+  class: [misconfig, exposure]
+  tags: [docker-registry, docker, registry, container, unauth, missing-authentication, misconfiguration, config-axis]
+  references:
+    - https://distribution.github.io/distribution/about/deploying/#restricting-access
+    - https://distribution.github.io/distribution/about/configuration/#auth
+    - https://distribution.github.io/distribution/spec/api/
+    - https://cwe.mitre.org/data/definitions/306.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:docker-registry"]
+  verified_on:
+    date: "2026-12-24"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: image
+  image: registry:3.1.0
+  digest: sha256:8a7c1aae9db5028cbc1cfe83e5969d270a50e8bc0b72eef3cc5657542ec383c9
+
+service:
+  ports:
+    - { container: 5000, protocol: http }
+  healthcheck:
+    http: { path: /, status: 200 }
+    timeout: 60s
+
+states:
+  vulnerable:
+    overlay:
+      - { src: files/common/storage/docker/registry/v2/blobs/sha256/2c/2cc74f5f1d91011d64d217caa5e483f30500c68d265fc42c77be06c9aa5bb52f/data, dest: /var/lib/registry/docker/registry/v2/blobs/sha256/2c/2cc74f5f1d91011d64d217caa5e483f30500c68d265fc42c77be06c9aa5bb52f/data, mode: "0644" }
+      - { src: files/common/storage/docker/registry/v2/blobs/sha256/d2/d2dd20244f5d6133e93bfdf62a366d9bfcaaf10100546093481e67e251911ee1/data, dest: /var/lib/registry/docker/registry/v2/blobs/sha256/d2/d2dd20244f5d6133e93bfdf62a366d9bfcaaf10100546093481e67e251911ee1/data, mode: "0644" }
+      - { src: files/common/storage/docker/registry/v2/blobs/sha256/e3/e3fc01367046acef8560e8121170898f7965c1160d3d2850e372bd3c47471a6e/data, dest: /var/lib/registry/docker/registry/v2/blobs/sha256/e3/e3fc01367046acef8560e8121170898f7965c1160d3d2850e372bd3c47471a6e/data, mode: "0644" }
+      - { src: files/common/storage/docker/registry/v2/repositories/internal/billing-api/_layers/sha256/2cc74f5f1d91011d64d217caa5e483f30500c68d265fc42c77be06c9aa5bb52f/link, dest: /var/lib/registry/docker/registry/v2/repositories/internal/billing-api/_layers/sha256/2cc74f5f1d91011d64d217caa5e483f30500c68d265fc42c77be06c9aa5bb52f/link, mode: "0644" }
+      - { src: files/common/storage/docker/registry/v2/repositories/internal/billing-api/_layers/sha256/d2dd20244f5d6133e93bfdf62a366d9bfcaaf10100546093481e67e251911ee1/link, dest: /var/lib/registry/docker/registry/v2/repositories/internal/billing-api/_layers/sha256/d2dd20244f5d6133e93bfdf62a366d9bfcaaf10100546093481e67e251911ee1/link, mode: "0644" }
+      - { src: files/common/storage/docker/registry/v2/repositories/internal/billing-api/_manifests/revisions/sha256/e3fc01367046acef8560e8121170898f7965c1160d3d2850e372bd3c47471a6e/link, dest: /var/lib/registry/docker/registry/v2/repositories/internal/billing-api/_manifests/revisions/sha256/e3fc01367046acef8560e8121170898f7965c1160d3d2850e372bd3c47471a6e/link, mode: "0644" }
+      - { src: files/common/storage/docker/registry/v2/repositories/internal/billing-api/_manifests/tags/1.4.2/current/link, dest: /var/lib/registry/docker/registry/v2/repositories/internal/billing-api/_manifests/tags/1.4.2/current/link, mode: "0644" }
+      - { src: files/common/storage/docker/registry/v2/repositories/internal/billing-api/_manifests/tags/1.4.2/index/sha256/e3fc01367046acef8560e8121170898f7965c1160d3d2850e372bd3c47471a6e/link, dest: /var/lib/registry/docker/registry/v2/repositories/internal/billing-api/_manifests/tags/1.4.2/index/sha256/e3fc01367046acef8560e8121170898f7965c1160d3d2850e372bd3c47471a6e/link, mode: "0644" }
+      - { src: files/common/vs-registry-probe, dest: /usr/local/bin/vs-registry-probe, mode: "0755" }
+    verify:
+      - http:
+          method: GET
+          path: /v2/
+          status: 200
+          header_matches: { Docker-Distribution-Api-Version: "^registry/2\\.0$" }
+          header_absent: [WWW-Authenticate]
+      - http:
+          method: GET
+          path: /v2/_catalog
+          status: 200
+          header_matches: { Content-Type: "application/json" }
+          body_matches: '"repositories":\s*\["internal/billing-api"\]'
+      - http:
+          method: GET
+          path: /v2/internal/billing-api/blobs/sha256:2cc74f5f1d91011d64d217caa5e483f30500c68d265fc42c77be06c9aa5bb52f
+          status: 200
+          header_matches: { Docker-Content-Digest: "^sha256:2cc74f5f1d91011d64d217caa5e483f30500c68d265fc42c77be06c9aa5bb52f$" }
+          body_matches: 'BILLING_API_TOKEN=vs-canary-5hT9wZ3nJq6YpV1e'
+      - exec:
+          run: /usr/local/bin/vs-registry-probe
+          expect_exit: 0
+          stdout_matches: '^client: anonymous\napi: 200 version=registry/2\.0\ncatalog: 200 \{"repositories":\["internal/billing-api"\]\}\ntags: 200 \{"name":"internal/billing-api","tags":\["1\.4\.2"\]\}\nmanifest: 200 digest=sha256:e3fc01367046acef8560e8121170898f7965c1160d3d2850e372bd3c47471a6e\nconfig-blob: 200 content matches sha256:2cc74f5f1d91011d64d217caa5e483f30500c68d265fc42c77be06c9aa5bb52f\nlayer-blob: 200 content matches sha256:d2dd20244f5d6133e93bfdf62a366d9bfcaaf10100546093481e67e251911ee1\nupload-start: 202 session opened\nupload-status: 204 range=0-0\nupload-cancel: 204\nupload-status-after: 404 error=BLOB_UPLOAD_UNKNOWN\ncatalog-after: same as before\n$'
+          timeout: 60
+  patched:
+    environment:
+      REGISTRY_AUTH: htpasswd
+      REGISTRY_AUTH_HTPASSWD_REALM: Registry Realm
+      REGISTRY_AUTH_HTPASSWD_PATH: /etc/distribution/htpasswd
+    overlay:
+      - { src: files/common/storage/docker/registry/v2/blobs/sha256/2c/2cc74f5f1d91011d64d217caa5e483f30500c68d265fc42c77be06c9aa5bb52f/data, dest: /var/lib/registry/docker/registry/v2/blobs/sha256/2c/2cc74f5f1d91011d64d217caa5e483f30500c68d265fc42c77be06c9aa5bb52f/data, mode: "0644" }
+      - { src: files/common/storage/docker/registry/v2/blobs/sha256/d2/d2dd20244f5d6133e93bfdf62a366d9bfcaaf10100546093481e67e251911ee1/data, dest: /var/lib/registry/docker/registry/v2/blobs/sha256/d2/d2dd20244f5d6133e93bfdf62a366d9bfcaaf10100546093481e67e251911ee1/data, mode: "0644" }
+      - { src: files/common/storage/docker/registry/v2/blobs/sha256/e3/e3fc01367046acef8560e8121170898f7965c1160d3d2850e372bd3c47471a6e/data, dest: /var/lib/registry/docker/registry/v2/blobs/sha256/e3/e3fc01367046acef8560e8121170898f7965c1160d3d2850e372bd3c47471a6e/data, mode: "0644" }
+      - { src: files/common/storage/docker/registry/v2/repositories/internal/billing-api/_layers/sha256/2cc74f5f1d91011d64d217caa5e483f30500c68d265fc42c77be06c9aa5bb52f/link, dest: /var/lib/registry/docker/registry/v2/repositories/internal/billing-api/_layers/sha256/2cc74f5f1d91011d64d217caa5e483f30500c68d265fc42c77be06c9aa5bb52f/link, mode: "0644" }
+      - { src: files/common/storage/docker/registry/v2/repositories/internal/billing-api/_layers/sha256/d2dd20244f5d6133e93bfdf62a366d9bfcaaf10100546093481e67e251911ee1/link, dest: /var/lib/registry/docker/registry/v2/repositories/internal/billing-api/_layers/sha256/d2dd20244f5d6133e93bfdf62a366d9bfcaaf10100546093481e67e251911ee1/link, mode: "0644" }
+      - { src: files/common/storage/docker/registry/v2/repositories/internal/billing-api/_manifests/revisions/sha256/e3fc01367046acef8560e8121170898f7965c1160d3d2850e372bd3c47471a6e/link, dest: /var/lib/registry/docker/registry/v2/repositories/internal/billing-api/_manifests/revisions/sha256/e3fc01367046acef8560e8121170898f7965c1160d3d2850e372bd3c47471a6e/link, mode: "0644" }
+      - { src: files/common/storage/docker/registry/v2/repositories/internal/billing-api/_manifests/tags/1.4.2/current/link, dest: /var/lib/registry/docker/registry/v2/repositories/internal/billing-api/_manifests/tags/1.4.2/current/link, mode: "0644" }
+      - { src: files/common/storage/docker/registry/v2/repositories/internal/billing-api/_manifests/tags/1.4.2/index/sha256/e3fc01367046acef8560e8121170898f7965c1160d3d2850e372bd3c47471a6e/link, dest: /var/lib/registry/docker/registry/v2/repositories/internal/billing-api/_manifests/tags/1.4.2/index/sha256/e3fc01367046acef8560e8121170898f7965c1160d3d2850e372bd3c47471a6e/link, mode: "0644" }
+      - { src: files/common/vs-registry-probe, dest: /usr/local/bin/vs-registry-probe, mode: "0755" }
+      - { src: files/patched/htpasswd, dest: /etc/distribution/htpasswd, mode: "0644" }
+    verify:
+      - http:
+          method: GET
+          path: /v2/
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic realm="Registry Realm"$' }
+          body_matches: '"code":\s*"UNAUTHORIZED"'
+      - http:
+          method: GET
+          path: /v2/_catalog
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic realm="Registry Realm"$' }
+          body_matches: '"code":\s*"UNAUTHORIZED"'
+          body_absent: 'repositories|billing-api'
+      - http:
+          method: GET
+          path: /v2/internal/billing-api/blobs/sha256:2cc74f5f1d91011d64d217caa5e483f30500c68d265fc42c77be06c9aa5bb52f
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic realm="Registry Realm"$' }
+          body_absent: 'vs-canary'
+      - http:
+          method: POST
+          path: /v2/internal/billing-api/blobs/uploads/
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic realm="Registry Realm"$' }
+          header_absent: [Location, Docker-Upload-UUID]
+      - http:
+          method: GET
+          path: /v2/_catalog
+          headers: { Authorization: "Basic dnVsbnN1aXRlOnZzLXdyb25n" }
+          status: 401
+          body_absent: 'repositories|billing-api'
+      - http:
+          method: GET
+          path: /v2/_catalog
+          headers: { Authorization: "Basic dnVsbnN1aXRlOnZzLWlJZVJOWmN4V3NtT21IakRuTFVV" }
+          status: 200
+          body_matches: '"repositories":\s*\["internal/billing-api"\]'
+      - exec:
+          run: /usr/local/bin/vs-registry-probe
+          expect_exit: 0
+          stdout_matches: '^client: anonymous\napi: 401 challenge=Basic realm="Registry Realm" error=UNAUTHORIZED\ncatalog: 401 challenge=Basic realm="Registry Realm" error=UNAUTHORIZED\ntags: 401 challenge=Basic realm="Registry Realm" error=UNAUTHORIZED\nmanifest: 401 challenge=Basic realm="Registry Realm" error=UNAUTHORIZED\nconfig-blob: 401 challenge=Basic realm="Registry Realm" error=UNAUTHORIZED\nlayer-blob: 401 challenge=Basic realm="Registry Realm" error=UNAUTHORIZED\nupload-start: 401 challenge=Basic realm="Registry Realm" error=UNAUTHORIZED\n$'
+          timeout: 60
+      - exec:
+          run: /usr/local/bin/vs-registry-probe vulnsuite:vs-iIeRNZcxWsmOmHjDnLUU
+          expect_exit: 0
+          stdout_matches: '^client: basic\napi: 200 version=registry/2\.0\ncatalog: 200 \{"repositories":\["internal/billing-api"\]\}\ntags: 200 \{"name":"internal/billing-api","tags":\["1\.4\.2"\]\}\nmanifest: 200 digest=sha256:e3fc01367046acef8560e8121170898f7965c1160d3d2850e372bd3c47471a6e\nconfig-blob: 200 content matches sha256:2cc74f5f1d91011d64d217caa5e483f30500c68d265fc42c77be06c9aa5bb52f\nlayer-blob: 200 content matches sha256:d2dd20244f5d6133e93bfdf62a366d9bfcaaf10100546093481e67e251911ee1\nupload-start: 202 session opened\nupload-status: 204 range=0-0\nupload-cancel: 204\nupload-status-after: 404 error=BLOB_UPLOAD_UNKNOWN\ncatalog-after: same as before\n$'
+          timeout: 60

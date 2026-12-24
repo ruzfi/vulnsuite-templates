@@ -1,0 +1,110 @@
+#!/bin/sh
+# usage: vs-registry-probe [user:password]
+# Walks the registry API on 127.0.0.1:5000 and prints one line per step.
+HOST=127.0.0.1
+PORT=5000
+REPO=internal/billing-api
+TAG=1.4.2
+AUTH=""
+if [ -n "$1" ]; then
+  AUTH="Authorization: Basic $(printf %s "$1" | base64 | tr -d '\n')"
+  echo "client: basic"
+else
+  echo "client: anonymous"
+fi
+T=$(mktemp -d)
+trap 'rm -rf "$T"' EXIT
+
+received() {
+  awk '{ n += length($0) + 1 }
+    NR == 1 && ($2 == 204 || $2 == 304) { cl = 0 }
+    tolower($1) == "content-length:" { cl = $2 + 0 }
+    /^\r?$/ { print n, cl; exit }' cl=-1 "$T/resp" > "$T/head"
+  read -r hlen clen < "$T/head" || return 1
+  [ "$clen" -ge 0 ] && [ "$(wc -c < "$T/resp")" -ge $((hlen + clen)) ]
+}
+req() {
+  rm -f "$T/in"
+  mkfifo "$T/in"
+  nc "$HOST" "$PORT" < "$T/in" > "$T/resp" &
+  exec 3> "$T/in"
+  {
+    printf '%s %s HTTP/1.0\r\nHost: %s:%s\r\nUser-Agent: vs-registry-probe\r\n' "$1" "$2" "$HOST" "$PORT"
+    printf 'Accept: application/vnd.oci.image.manifest.v1+json\r\nContent-Length: 0\r\n'
+    [ -n "$AUTH" ] && printf '%s\r\n' "$AUTH"
+    printf '\r\n'
+  } >&3
+  i=0
+  while [ "$i" -lt 400 ]; do
+    received && break
+    sleep 0.05
+    i=$((i + 1))
+  done
+  exec 3>&-
+  wait $!
+  status=$(sed -n '1s/^HTTP[^ ]* \([0-9]*\).*/\1/p' "$T/resp")
+}
+header() {
+  awk -v h="$1" 'BEGIN { h = tolower(h) ":" } /^\r?$/ { exit } tolower($1) == h { sub(/^[^:]*: */, ""); sub(/\r$/, ""); print; exit }' "$T/resp"
+}
+body() {
+  awk 'b { print } /^\r?$/ { b = 1 }' "$T/resp" | tr -d '\r\n'
+}
+denied() {
+  echo "$1: $status challenge=$(header WWW-Authenticate) error=$(body | sed -n 's/.*"code":"\([A-Z_]*\)".*/\1/p')"
+}
+blob() {
+  req GET "/v2/$REPO/blobs/$2"
+  if [ "$status" = 200 ]; then
+    if [ -n "$AUTH" ]; then
+      sum=$(wget -q -O - --header "$AUTH" "http://$HOST:$PORT/v2/$REPO/blobs/$2" | sha256sum | cut -d' ' -f1)
+    else
+      sum=$(wget -q -O - "http://$HOST:$PORT/v2/$REPO/blobs/$2" | sha256sum | cut -d' ' -f1)
+    fi
+    if [ "sha256:$sum" = "$2" ]; then echo "$1: 200 content matches $2"; else echo "$1: 200 content differs"; exit 1; fi
+  else
+    denied "$1"
+  fi
+}
+
+req GET /v2/
+if [ "$status" = 200 ]; then echo "api: 200 version=$(header Docker-Distribution-Api-Version)"; else denied api; fi
+
+req GET /v2/_catalog
+if [ "$status" = 200 ]; then before=$(body); echo "catalog: 200 $before"; else denied catalog; fi
+
+req GET "/v2/$REPO/tags/list"
+if [ "$status" = 200 ]; then echo "tags: 200 $(body)"; else denied tags; fi
+
+req GET "/v2/$REPO/manifests/$TAG"
+if [ "$status" = 200 ]; then
+  echo "manifest: 200 digest=$(header Docker-Content-Digest)"
+  config=$(body | sed -n 's/.*"config":{[^}]*"digest":"\(sha256:[0-9a-f]*\)".*/\1/p')
+  layer=$(body | sed -n 's/.*"layers":\[{[^}]*"digest":"\(sha256:[0-9a-f]*\)".*/\1/p')
+else
+  denied manifest
+  config=sha256:2cc74f5f1d91011d64d217caa5e483f30500c68d265fc42c77be06c9aa5bb52f
+  layer=sha256:d2dd20244f5d6133e93bfdf62a366d9bfcaaf10100546093481e67e251911ee1
+fi
+blob config-blob "$config"
+blob layer-blob "$layer"
+
+req POST "/v2/$REPO/blobs/uploads/"
+if [ "$status" != 202 ]; then
+  denied upload-start
+  exit 0
+fi
+session=$(header Location | sed 's|^[a-z]*://[^/]*||')
+uuid=$(header Docker-Upload-UUID)
+case "$session" in
+  "/v2/$REPO/blobs/uploads/$uuid"*) echo "upload-start: 202 session opened" ;;
+  *) echo "upload-start: 202 unexpected location"; exit 1 ;;
+esac
+req GET "$session"
+echo "upload-status: $status range=$(header Range)"
+req DELETE "$session"
+echo "upload-cancel: $status"
+req GET "$session"
+echo "upload-status-after: $status error=$(body | sed -n 's/.*"code":"\([A-Z_]*\)".*/\1/p')"
+req GET /v2/_catalog
+if [ "$(body)" = "$before" ]; then echo "catalog-after: same as before"; else echo "catalog-after: changed"; exit 1; fi
