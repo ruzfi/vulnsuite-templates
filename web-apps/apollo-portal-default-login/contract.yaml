@@ -1,0 +1,210 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: apollo-portal-default-login
+  summary: >-
+    An Apollo 2.4.0 portal (the web console of the Apollo configuration
+    center, port 8070) whose database was initialised from the release's own
+    apolloportaldb.sql and never touched: that script creates one user,
+    apollo, with the password admin, and names it as the portal's super
+    administrator. Nothing asks for a change. Anyone who reaches the portal
+    signs in with the well-known pair, over the sign-in form or HTTP Basic,
+    and administers the configuration center: users, the portal's own
+    settings and, on a full deployment, the configuration (and the secrets
+    in it) of every application in every environment (CWE-1392). The patched
+    state is the same image and database with the user's password changed
+    through the portal's own user management function. Verified benignly by
+    signing in and reading the current user, the super administrator check,
+    the user list and the portal settings; nothing is created or changed.
+  vuln_refs: [VS-MISCONF-APOLLO-PORTAL-DEFAULT-LOGIN]
+  cwe: [CWE-1392]
+  severity: high
+  class: [misconfig, default-login]
+  tags: [apollo, portal, config-center, java, mysql, default-credentials, misconfiguration, config-axis, multi-arch]
+  references:
+    - https://www.apolloconfig.com/
+    - https://github.com/apolloconfig/apollo/blob/v2.4.0/docs/en/deployment/quick-start.md
+    - https://github.com/apolloconfig/apollo/blob/v2.4.0/scripts/sql/profiles/mysql-default/apolloportaldb.sql
+    - https://github.com/apolloconfig/apollo/blob/v2.4.0/apollo-portal/src/main/java/com/ctrip/framework/apollo/portal/spi/configuration/AuthConfiguration.java
+    - https://github.com/apolloconfig/apollo/blob/v2.4.0/apollo-portal/src/main/java/com/ctrip/framework/apollo/portal/controller/UserInfoController.java
+    - https://cwe.mitre.org/data/definitions/1392.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: custom-only
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+requires:
+  arch: [amd64, arm64]
+
+base:
+  kind: image
+  image: apolloconfig/apollo-portal:2.4.0
+  digest: sha256:90e91feba723154b457a8c0a108e8139a63a0f50a7c2b2b1fb196393efc3286b
+
+service:
+  ports: [ { container: 8070, protocol: http } ]
+  command: ["bash", "-c", "until (exec 3<>/dev/tcp/db/3306) 2>/dev/null; do sleep 2; done; exec /apollo-portal/scripts/startup.sh"]
+  environment:
+    SPRING_DATASOURCE_URL: "jdbc:mysql://db:3306/ApolloPortalDB?characterEncoding=utf8"
+    SPRING_DATASOURCE_USERNAME: apollo_portal
+    SPRING_DATASOURCE_PASSWORD: vs-dbpass-8c2e61b7
+    JAVA_OPTS: "-Xmx384m"
+  sidecars:
+    - name: db
+      build: { context: sidecars/db }
+      environment:
+        MYSQL_DATABASE: ApolloPortalDB
+        MYSQL_USER: apollo_portal
+        MYSQL_PASSWORD: vs-dbpass-8c2e61b7
+        MYSQL_ROOT_PASSWORD: vs-rootpw-8c2e61b7
+  healthcheck:
+    http: { path: /health, status: 200 }
+    timeout: 300s
+
+states:
+  vulnerable:
+    verify:
+      - http:
+          path: /signin
+          status: 200
+          body_matches: 'Copyright 20\d\d Apollo Authors'
+      - http:
+          path: /user
+          status: 302
+          header_matches: { Location: '/signin$' }
+          body_absent: userId
+      - http:
+          method: POST
+          path: /signin
+          headers: { Content-Type: application/x-www-form-urlencoded }
+          body: "username=apollo&password=vs-wrong&login-submit=Login"
+          status: 302
+          header_matches: { Location: '^/signin\?#/error$' }
+      - http:
+          path: "/user"
+          headers: { Authorization: "Basic YXBvbGxvOnZzLXdyb25n" }
+          status: 302
+          header_matches: { Location: '/signin$' }
+          body_absent: 'userId'
+      - http:
+          method: POST
+          path: /signin
+          headers: { Content-Type: application/x-www-form-urlencoded }
+          body: "username=apollo&password=admin&login-submit=Login"
+          status: 302
+          header_matches: { Location: '^/$' }
+      - http:
+          path: "/user"
+          headers: { Authorization: "Basic YXBvbGxvOmFkbWlu" }
+          status: 200
+          body_matches: '^\{"userId":"apollo","name":"apollo","email":"apollo@acme\.com","enabled":1\}$'
+      - http:
+          path: "/permissions/root"
+          headers: { Authorization: "Basic YXBvbGxvOmFkbWlu" }
+          status: 200
+          body_matches: '^\{"hasPermission":true\}$'
+      - http:
+          path: "/users?keyword=&includeInactiveUsers=true&offset=0&limit=10"
+          headers: { Authorization: "Basic YXBvbGxvOmFkbWlu" }
+          status: 200
+          body_matches: '^\[\{"userId":"apollo","name":"apollo","email":"apollo@acme\.com","enabled":1\}\]$'
+      - http:
+          path: "/server/portal-db/config/find-all-config?offset=0&limit=20"
+          headers: { Authorization: "Basic YXBvbGxvOmFkbWlu" }
+          status: 200
+          body_matches: '"key":"superAdmin","value":"apollo",.*"key":"consumer\.token\.salt","value":"someSalt",'
+      - http:
+          path: "/system-info"
+          headers: { Authorization: "Basic YXBvbGxvOmFkbWlu" }
+          status: 200
+          body_matches: '^\{"version":"java-2\.4\.0",'
+  patched:
+    seed:
+      - run: |
+          set -e
+          test "$(curl -sS -m 20 -o /dev/null -w '%{http_code}' -u apollo:admin -H 'Content-Type: application/json' -d '{"username":"apollo","password":"VsL2cdoK6RBwsJyYzM","userDisplayName":"apollo","email":"apollo@acme.com","enabled":1}' http://127.0.0.1:8070/users)" = 200
+    verify:
+      - http:
+          path: /signin
+          status: 200
+          body_matches: 'Copyright 20\d\d Apollo Authors'
+      - http:
+          path: /user
+          status: 302
+          header_matches: { Location: '/signin$' }
+          body_absent: userId
+      - http:
+          method: POST
+          path: /signin
+          headers: { Content-Type: application/x-www-form-urlencoded }
+          body: "username=apollo&password=admin&login-submit=Login"
+          status: 302
+          header_matches: { Location: '^/signin\?#/error$' }
+      - http:
+          path: "/user"
+          headers: { Authorization: "Basic YXBvbGxvOmFkbWlu" }
+          status: 302
+          header_matches: { Location: '/signin$' }
+          body_absent: 'userId'
+      - http:
+          path: "/permissions/root"
+          headers: { Authorization: "Basic YXBvbGxvOmFkbWlu" }
+          status: 302
+          header_matches: { Location: '/signin$' }
+          body_absent: 'hasPermission'
+      - http:
+          path: "/users?keyword=&includeInactiveUsers=true&offset=0&limit=10"
+          headers: { Authorization: "Basic YXBvbGxvOmFkbWlu" }
+          status: 302
+          header_matches: { Location: '/signin$' }
+          body_absent: 'userId'
+      - http:
+          path: "/server/portal-db/config/find-all-config?offset=0&limit=20"
+          headers: { Authorization: "Basic YXBvbGxvOmFkbWlu" }
+          status: 302
+          header_matches: { Location: '/signin$' }
+          body_absent: 'consumer.token.salt'
+      - http:
+          path: "/system-info"
+          headers: { Authorization: "Basic YXBvbGxvOmFkbWlu" }
+          status: 302
+          header_matches: { Location: '/signin$' }
+          body_absent: 'java-2.4.0'
+      - http:
+          method: POST
+          path: /signin
+          headers: { Content-Type: application/x-www-form-urlencoded }
+          body: "username=apollo&password=VsL2cdoK6RBwsJyYzM&login-submit=Login"
+          status: 302
+          header_matches: { Location: '^/$' }
+      - http:
+          path: "/user"
+          headers: { Authorization: "Basic YXBvbGxvOlZzTDJjZG9LNlJCd3NKeVl6TQ==" }
+          status: 200
+          body_matches: '^\{"userId":"apollo","name":"apollo","email":"apollo@acme\.com","enabled":1\}$'
+      - http:
+          path: "/permissions/root"
+          headers: { Authorization: "Basic YXBvbGxvOlZzTDJjZG9LNlJCd3NKeVl6TQ==" }
+          status: 200
+          body_matches: '^\{"hasPermission":true\}$'
+      - http:
+          path: "/users?keyword=&includeInactiveUsers=true&offset=0&limit=10"
+          headers: { Authorization: "Basic YXBvbGxvOlZzTDJjZG9LNlJCd3NKeVl6TQ==" }
+          status: 200
+          body_matches: '^\[\{"userId":"apollo","name":"apollo","email":"apollo@acme\.com","enabled":1\}\]$'
+      - http:
+          path: "/server/portal-db/config/find-all-config?offset=0&limit=20"
+          headers: { Authorization: "Basic YXBvbGxvOlZzTDJjZG9LNlJCd3NKeVl6TQ==" }
+          status: 200
+          body_matches: '"key":"superAdmin","value":"apollo",.*"key":"consumer\.token\.salt","value":"someSalt",'
+      - http:
+          path: "/system-info"
+          headers: { Authorization: "Basic YXBvbGxvOlZzTDJjZG9LNlJCd3NKeVl6TQ==" }
+          status: 200
+          body_matches: '^\{"version":"java-2\.4\.0",'
