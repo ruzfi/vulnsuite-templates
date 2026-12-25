@@ -1,0 +1,112 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: glassfish-admin-default-login
+  summary: >-
+    Eclipse GlassFish run from its official container image as shipped: secure
+    admin is enabled, so the administration console and the REST management
+    API on port 4848 answer remote clients, and the admin account still has
+    the password the image is built with (admin / admin). Anyone who reaches
+    the port logs in with the well-known pair and deploys an application
+    through the management API, which is code execution as the GlassFish
+    process (CWE-1392, CWE-521). The patched state is the same image started
+    with a long random admin password. Verified benignly by deploying,
+    fetching and undeploying a WAR that holds one static text file.
+  vuln_refs: [VS-MISCONF-GLASSFISH-ADMIN-DEFAULT-LOGIN]
+  cwe: [CWE-1392, CWE-521]
+  severity: critical
+  class: [misconfig, default-login]
+  tags: [glassfish, eclipse, java, admin-console, rest-api, default-credentials, war-deploy, rce, misconfiguration, config-axis]
+  references:
+    - https://github.com/eclipse-ee4j/glassfish.docker/wiki
+    - https://glassfish.org/docs/latest/security-guide.html
+    - https://glassfish.org/docs/latest/reference-manual.html#change-admin-password
+    - https://cwe.mitre.org/data/definitions/1392.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: custom-only
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+requires:
+  arch: [amd64, arm64]
+
+base:
+  kind: image
+  image: ghcr.io/eclipse-ee4j/glassfish:7.1.0
+  digest: sha256:42be31c5c686c3a318e3642f20e9f2727e2c4ed57afcba02374205b5ce1210e4
+
+service:
+  ports:
+    - { container: 4848, protocol: https }
+    - { container: 8080, protocol: http }
+  healthcheck:
+    http: { path: /management/domain, status: 401 }
+    timeout: 300s
+
+states:
+  vulnerable:
+    overlay:
+      - { src: files/common/vs-admin-probe.sh, dest: /opt/vulnsuite/vs-admin-probe.sh, mode: "0755" }
+    verify:
+      - http:
+          method: GET
+          path: /management/domain/version
+          headers:
+            Accept: application/json
+          status: 401
+          header_matches: { WWW-Authenticate: "^BASIC", Server: "^Eclipse GlassFish 7\\.1\\.0$" }
+          body_matches: "Invalid user name or password"
+          body_absent: "version-number"
+          timeout: 60
+      - http:
+          method: GET
+          path: /management/domain/version
+          headers:
+            Accept: application/json
+            Authorization: "Basic YWRtaW46YWRtaW4="
+          status: 200
+          body_matches: '"version-number":"7\.1\.0"'
+          timeout: 60
+      - exec:
+          run: "/opt/vulnsuite/vs-admin-probe.sh"
+          expect_exit: 0
+          stdout_matches: '^remote: nocred=401 wrong=401 empty=401\nremote admin/admin: version=200 \[7\.1\.0\] list=200\nremote admin/admin: deploy=200 \[SUCCESS\]\nremote: marker=200 \[vs-glassfish-deploy-marker-1337\]\nremote admin/admin: undeploy=200 \[SUCCESS\]\nremote: marker-after=404\nconfigured password: version=200 \[7\.1\.0\] list=200 vsprobe=absent\n$'
+          timeout: 180
+  patched:
+    environment:
+      AS_ADMIN_PASSWORD: "vs-7Qm2xLr9TfK4wZp8Hd3NcYb6"
+    overlay:
+      - { src: files/common/vs-admin-probe.sh, dest: /opt/vulnsuite/vs-admin-probe.sh, mode: "0755" }
+    verify:
+      - http:
+          method: GET
+          path: /management/domain/version
+          headers:
+            Accept: application/json
+          status: 401
+          header_matches: { WWW-Authenticate: "^BASIC", Server: "^Eclipse GlassFish 7\\.1\\.0$" }
+          body_matches: "Invalid user name or password"
+          body_absent: "version-number"
+          timeout: 60
+      - http:
+          method: GET
+          path: /management/domain/version
+          headers:
+            Accept: application/json
+            Authorization: "Basic YWRtaW46YWRtaW4="
+          status: 401
+          header_matches: { WWW-Authenticate: "^BASIC", Server: "^Eclipse GlassFish 7\\.1\\.0$" }
+          body_matches: "Invalid user name or password"
+          body_absent: "version-number"
+          timeout: 60
+      - exec:
+          run: "/opt/vulnsuite/vs-admin-probe.sh"
+          expect_exit: 0
+          stdout_matches: '^remote: nocred=401 wrong=401 empty=401\nremote admin/admin: version=401 \[none\] list=401\nremote admin/admin: deploy=401 \[FAILURE\]\nremote: marker=404 \[none\]\nremote admin/admin: undeploy=401 \[FAILURE\]\nremote: marker-after=404\nconfigured password: version=200 \[7\.1\.0\] list=200 vsprobe=absent\n$'
+          timeout: 180
