@@ -1,0 +1,130 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: frp-dashboard-default-login
+  summary: >-
+    frp server (frps) with its web dashboard enabled and no dashboard
+    credentials configured. In this release admin / admin is built in: when
+    dashboard_port is set and dashboard_user / dashboard_pwd are not, the
+    server protects the dashboard with that pair, and the example
+    configuration repeats it. Anyone who reaches port 7500 authenticates with
+    the well-known pair and reads the dashboard and its API: the server's
+    version and ports, the number of connected clients, and every registered
+    proxy with its name, type, remote port, domains, state and traffic, which
+    maps the internal services published through the server (CWE-1392). The
+    dashboard is read-only. The patched state is the same build with
+    dashboard_user and dashboard_pwd set, the password a long random one.
+    Verified read-only by listing the tcp proxies and finding the marker
+    proxy that a client in the same container registers.
+  vuln_refs: [VS-MISCONF-FRP-DASHBOARD-DEFAULT-LOGIN]
+  cwe: [CWE-1392]
+  severity: medium
+  class: [misconfig, default-login]
+  tags: [frp, frps, go, reverse-proxy, tunnel, dashboard, default-credentials, info-disclosure, misconfiguration, config-axis, multi-arch]
+  references:
+    - https://github.com/fatedier/frp/blob/v0.36.2/pkg/config/server.go
+    - https://github.com/fatedier/frp/blob/v0.36.2/conf/frps_full.ini
+    - https://github.com/fatedier/frp/blob/v0.36.2/server/dashboard.go
+    - https://github.com/fatedier/frp/pull/2383
+    - https://github.com/fatedier/frp/releases/tag/v0.37.0
+    - https://github.com/fatedier/frp/issues/1840
+    - https://github.com/fatedier/frp/releases/tag/v0.36.2
+    - https://cwe.mitre.org/data/definitions/1392.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:frp-default-login"]
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: build
+  context: src
+
+requires:
+  arch: [amd64, arm64]
+
+service:
+  ports:
+    - { container: 7500, protocol: http }
+  healthcheck:
+    http: { path: /api/serverinfo, status: 401 }
+    timeout: 60s
+
+states:
+  vulnerable:
+    seed:
+      - run: /opt/vs/vs-wait-proxy.sh
+    verify:
+      - exec:
+          run: "/opt/frp/frps --version; diff /opt/frp/frps.ini.dist /etc/frp/frps.ini | grep '^[-+][^-+]'"
+          expect_exit: 0
+          stdout_matches: '^0\.36\.2\n\+dashboard_port = 7500\n$'
+          timeout: 10
+      - http:
+          path: /api/proxy/tcp
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic realm="Restricted"$' }
+          body_absent: vs-marker
+      - http:
+          path: /api/proxy/tcp
+          headers: { Authorization: "Basic YWRtaW46dnMtd3Jvbmc=" }
+          status: 401
+          body_absent: vs-marker
+      - http:
+          path: /api/proxy/tcp
+          headers: { Authorization: "Basic YWRtaW46YWRtaW4=" }
+          status: 200
+          body_matches: '^\{"proxies":\[\{"name":"vs-marker-7c3e91ab52d4","conf":\{[^}]*"type":"tcp"[^}]*"remote_port":6000\}[^}]*"status":"online"\}\]\}$'
+      - http:
+          path: /api/serverinfo
+          headers: { Authorization: "Basic YWRtaW46YWRtaW4=" }
+          status: 200
+          body_matches: '^\{"version":"0\.36\.2","bind_port":7000,[^}]*"client_counts":1,"proxy_type_count":\{"tcp":1\}\}$'
+      - exec:
+          run: /opt/vs/vs-dashboard-probe.sh
+          expect_exit: 0
+          timeout: 60
+          stdout_matches: '^target: non-loopback yes\nno credentials: proxy/tcp=401\nadmin wrong password: proxy/tcp=401\nadmin default password: proxy/tcp=200 \[vs-marker-7c3e91ab52d4 remote_port=6000 online\] serverinfo=200 \[version=0\.36\.2 client_counts=1\]\nadmin configured password \(not set\): proxy/tcp=200 \[vs-marker-7c3e91ab52d4 remote_port=6000 online\]\n$'
+  patched:
+    overlay:
+      - { src: files/patched/frps.ini, dest: frps.ini }
+    seed:
+      - run: /opt/vs/vs-wait-proxy.sh
+    verify:
+      - exec:
+          run: "/opt/frp/frps --version; diff /opt/frp/frps.ini.dist /etc/frp/frps.ini | grep '^[-+][^-+]' | sed 's/^+dashboard_pwd = .*/+dashboard_pwd = <changed>/'"
+          expect_exit: 0
+          stdout_matches: '^0\.36\.2\n\+dashboard_port = 7500\n\+dashboard_user = admin\n\+dashboard_pwd = <changed>\n$'
+          timeout: 10
+      - http:
+          path: /api/proxy/tcp
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic realm="Restricted"$' }
+          body_absent: vs-marker
+      - http:
+          path: /api/proxy/tcp
+          headers: { Authorization: "Basic YWRtaW46YWRtaW4=" }
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic realm="Restricted"$' }
+          body_absent: vs-marker
+      - http:
+          path: /api/serverinfo
+          headers: { Authorization: "Basic YWRtaW46YWRtaW4=" }
+          status: 401
+          body_absent: '"version"'
+      - http:
+          path: /api/proxy/tcp
+          headers: { Authorization: "Basic YWRtaW46VnMtN3FLMm1YOXRSNHdaNmJOOGNIM0o=" }
+          status: 200
+          body_matches: '^\{"proxies":\[\{"name":"vs-marker-7c3e91ab52d4","conf":\{[^}]*"type":"tcp"[^}]*"remote_port":6000\}[^}]*"status":"online"\}\]\}$'
+      - exec:
+          run: /opt/vs/vs-dashboard-probe.sh
+          expect_exit: 0
+          timeout: 60
+          stdout_matches: '^target: non-loopback yes\nno credentials: proxy/tcp=401\nadmin wrong password: proxy/tcp=401\nadmin default password: proxy/tcp=401 \[none\] serverinfo=401 \[none\]\nadmin configured password \(set\): proxy/tcp=200 \[vs-marker-7c3e91ab52d4 remote_port=6000 online\]\n$'
