@@ -1,0 +1,172 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: chromadb-unauthenticated-access
+  summary: >-
+    Chroma vector database server started with no authentication provider,
+    the shipped default, so any client that reaches the HTTP API (8000) can
+    list, read, create and delete collections and read, query, add and delete
+    the records and embeddings they hold without credentials (CWE-306). The
+    patched state configures the server's built-in static token provider with
+    a random token, nothing else. Verified benignly by reading a seeded canary
+    collection and record, and creating, writing, reading back and deleting
+    one probe collection.
+  vuln_refs: [VS-MISCONF-CHROMADB-UNAUTH]
+  cwe: [CWE-306]
+  severity: high
+  class: [misconfig, exposure]
+  tags: [chromadb, chroma, database, vector-database, ai, unauth, missing-authentication, misconfiguration, config-axis, multi-arch]
+  references:
+    - https://github.com/chroma-core/chroma/blob/0.6.3/docs/docs.trychroma.com/markdoc/content/production/administration/auth.md
+    - https://github.com/chroma-core/chroma/blob/0.6.3/chromadb/auth/token_authn/__init__.py
+    - https://github.com/chroma-core/chroma/blob/0.6.3/chromadb/server/fastapi/__init__.py
+    - https://cookbook.chromadb.dev/security/auth-1.0.x/
+    - https://hub.docker.com/r/chromadb/chroma
+    - https://cwe.mitre.org/data/definitions/306.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:chroma-api-exposure"]
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: image
+  image: chromadb/chroma:0.6.3
+  digest: sha256:e0e78dc7609a599b63c99753442c7d01b1d3d369ce0e3bf3e0540536fec4fa7a
+
+service:
+  ports:
+    - { container: 8000, protocol: http }
+  healthcheck:
+    http: { path: /api/v2/heartbeat, status: 200 }
+    timeout: 180s
+
+states:
+  vulnerable:
+    overlay:
+      - { src: files/common/vs-seed.py, dest: /opt/vulnsuite/vs-seed.py, mode: "0755" }
+      - { src: files/common/vs-records-probe.py, dest: /opt/vulnsuite/vs-records-probe.py, mode: "0755" }
+    seed:
+      - run: /opt/vulnsuite/vs-seed.py
+    verify:
+      - http:
+          path: /api/v2/version
+          status: 200
+          body_matches: '^"0\.6\.3"\s*$'
+      - http:
+          path: /api/v2/auth/identity
+          status: 200
+          body_matches: '^\{"user_id":"","tenant":"default_tenant","databases":\["default_database"\]'
+      - http:
+          path: /api/v2/tenants/default_tenant/databases/default_database/collections
+          status: 200
+          body_matches: '^\[\{"id":"[0-9a-f-]{36}","name":"vsdemo",.*"metadata":\{"source":"seed","token":"vs-canary-4e7a1c9b62d0"\},"dimension":3,[^\[\]]*\}\]\s*$'
+      - http:
+          path: /api/v2/tenants/default_tenant/databases/default_database/collections_count
+          status: 200
+          body_matches: '^1\s*$'
+      - http:
+          method: POST
+          path: /api/v2/tenants/default_tenant/databases/default_database/collections
+          headers: { Content-Type: application/json }
+          body: '{"name":"vsprobe","metadata":{"note":"created without credentials"}}'
+          status: 200
+          body_matches: '^\{"id":"[0-9a-f-]{36}","name":"vsprobe",.*"metadata":\{"note":"created without credentials"\}'
+      - exec:
+          run: /opt/vulnsuite/vs-records-probe.py
+          expect_exit: 0
+          timeout: 60
+          stdout_matches: '^anonymous resolve: ok name=vsdemo dimension=3\nanonymous read: ok document=vs-record-8d3f5b0a71c6 source=seed\nanonymous query: ok nearest=marker document=vs-record-8d3f5b0a71c6\nanonymous write: status=201 count=1 document=written without credentials\nanonymous delete: status=200 count=0\ntoken: skipped, authentication is not enabled\n$'
+      - http:
+          method: DELETE
+          path: /api/v2/tenants/default_tenant/databases/default_database/collections/vsprobe
+          status: 200
+          body_matches: '^null\s*$'
+      - http:
+          path: /api/v2/tenants/default_tenant/databases/default_database/collections
+          status: 200
+          body_matches: '"name":"vsdemo",.*"token":"vs-canary-4e7a1c9b62d0"'
+          body_absent: vsprobe
+      - http:
+          path: /api/v2/tenants/default_tenant/databases/default_database/collections_count
+          status: 200
+          body_matches: '^1\s*$'
+  patched:
+    environment:
+      CHROMA_SERVER_AUTHN_PROVIDER: chromadb.auth.token_authn.TokenAuthenticationServerProvider
+      CHROMA_SERVER_AUTHN_CREDENTIALS: vs-0ycgbSQht27kHK5riJ6Hpoz0
+    overlay:
+      - { src: files/common/vs-seed.py, dest: /opt/vulnsuite/vs-seed.py, mode: "0755" }
+      - { src: files/common/vs-records-probe.py, dest: /opt/vulnsuite/vs-records-probe.py, mode: "0755" }
+    seed:
+      - run: /opt/vulnsuite/vs-seed.py
+    verify:
+      - http:
+          path: /api/v2/version
+          status: 200
+          body_matches: '^"0\.6\.3"\s*$'
+      - http:
+          path: /api/v2/auth/identity
+          status: 403
+          body_matches: '^\{"error":"AuthError","message":"Forbidden"\}\s*$'
+          body_absent: user_id
+      - http:
+          path: /api/v2/tenants/default_tenant/databases/default_database/collections
+          status: 403
+          body_matches: '^\{"error":"AuthError","message":"Forbidden"\}\s*$'
+          body_absent: vsdemo
+      - http:
+          path: /api/v2/tenants/default_tenant/databases/default_database/collections/vsdemo
+          status: 403
+          body_matches: '"error":"AuthError"'
+          body_absent: vs-canary-4e7a1c9b62d0
+      - http:
+          path: /api/v2/tenants/default_tenant/databases/default_database/collections_count
+          status: 403
+          body_matches: '"error":"AuthError"'
+      - http:
+          method: POST
+          path: /api/v2/tenants/default_tenant/databases/default_database/collections
+          headers: { Content-Type: application/json }
+          body: '{"name":"vsprobe","metadata":{"note":"created without credentials"}}'
+          status: 403
+          body_matches: '"error":"AuthError"'
+          body_absent: vsprobe
+      - http:
+          method: DELETE
+          path: /api/v2/tenants/default_tenant/databases/default_database/collections/vsprobe
+          status: 403
+          body_matches: '"error":"AuthError"'
+      - http:
+          path: /api/v2/tenants/default_tenant/databases/default_database/collections
+          headers: { Authorization: "Bearer vs-wrong-token" }
+          status: 403
+          body_matches: '"error":"AuthError"'
+          body_absent: vsdemo
+      - http:
+          path: /api/v2/auth/identity
+          headers: { Authorization: "Bearer vs-0ycgbSQht27kHK5riJ6Hpoz0" }
+          status: 200
+          body_matches: '^\{"user_id":"[^"]*","tenant":"\*","databases":\["\*"\]'
+      - http:
+          path: /api/v2/tenants/default_tenant/databases/default_database/collections
+          headers: { Authorization: "Bearer vs-0ycgbSQht27kHK5riJ6Hpoz0" }
+          status: 200
+          body_matches: '^\[\{"id":"[0-9a-f-]{36}","name":"vsdemo",.*"metadata":\{"source":"seed","token":"vs-canary-4e7a1c9b62d0"\},"dimension":3,[^\[\]]*\}\]\s*$'
+          body_absent: vsprobe
+      - http:
+          path: /api/v2/tenants/default_tenant/databases/default_database/collections_count
+          headers: { Authorization: "Bearer vs-0ycgbSQht27kHK5riJ6Hpoz0" }
+          status: 200
+          body_matches: '^1\s*$'
+      - exec:
+          run: /opt/vulnsuite/vs-records-probe.py vs-0ycgbSQht27kHK5riJ6Hpoz0
+          expect_exit: 0
+          timeout: 60
+          stdout_matches: '^anonymous resolve: refused status=403 error=AuthError\nanonymous read: refused status=403 error=AuthError\nanonymous query: refused status=403 error=AuthError\nanonymous write: refused status=403 error=AuthError\nanonymous delete: refused status=403 error=AuthError\nwrong token read: refused status=403 error=AuthError\ntoken read: ok document=vs-record-8d3f5b0a71c6 source=seed\ntoken count: status=200 count=1\n$'
