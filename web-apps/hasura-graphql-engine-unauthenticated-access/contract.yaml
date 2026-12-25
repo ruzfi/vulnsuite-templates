@@ -1,0 +1,144 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: hasura-graphql-engine-unauthenticated-access
+  summary: >-
+    Hasura GraphQL Engine (Community edition) started without
+    HASURA_GRAPHQL_ADMIN_SECRET, so it treats every request as the admin
+    role: anyone who can reach the port queries and mutates all tracked data
+    through /v1/graphql, changes the metadata through /v1/metadata and runs
+    arbitrary SQL against the database through run_sql on /v2/query
+    (CWE-306). The patched state is the same image and database with an
+    admin secret set, which refuses requests that do not carry it in the
+    x-hasura-admin-secret header. Verified benignly by reading one seeded
+    marker row through GraphQL and through a read-only run_sql statement.
+  vuln_refs: [VS-MISCONF-HASURA-UNAUTH]
+  cwe: [CWE-306]
+  severity: critical
+  class: [misconfig, exposure]
+  tags: [hasura, graphql, postgresql, database, unauth, missing-authentication, misconfiguration, config-axis, sqli, needs-db]
+  references:
+    - https://hasura.io/docs/2.0/deployment/securing-graphql-endpoint/
+    - https://hasura.io/docs/2.0/deployment/graphql-engine-flags/reference/#admin-secret-key
+    - https://hasura.io/docs/2.0/api-reference/schema-api/run-sql/
+    - https://hasura.io/docs/2.0/auth/authentication/admin-secret-access/
+    - https://www.exploit-db.com/exploits/49802
+    - https://hub.docker.com/r/hasura/graphql-engine
+    - https://cwe.mitre.org/data/definitions/306.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:hasura-graphql-psql-exec"]
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: image
+  image: hasura/graphql-engine:v2.50.12-ce
+  digest: sha256:673282b23133275f90c6e3e5c8d55a514d4a9d1d85e3b8046b5c059108138433
+
+service:
+  ports:
+    - { container: 8080, protocol: http }
+  command: ["sh", "-c", "until psql \"$HASURA_GRAPHQL_DATABASE_URL\" -c 'SELECT 1' >/dev/null 2>&1; do sleep 1; done; exec \"${HGE_BINARY}\" serve"]
+  environment:
+    HASURA_GRAPHQL_DATABASE_URL: postgres://postgres:vs-5Rw8LmQ2xNc6TjH3@db:5432/postgres
+    HASURA_GRAPHQL_ENABLE_CONSOLE: "true"
+    HASURA_GRAPHQL_ENABLE_TELEMETRY: "false"
+  sidecars:
+    - name: db
+      image: postgres:16-alpine
+      digest: sha256:1d5b02d3a9941fbd52437db4107f8c52d6297dac553ca1e5c299ebb3756b4857
+      environment:
+        POSTGRES_PASSWORD: vs-5Rw8LmQ2xNc6TjH3
+  healthcheck:
+    http: { path: /healthz, status: 200 }
+    timeout: 300s
+
+states:
+  vulnerable:
+    overlay:
+      - { src: files/common/vs-seed.sh, dest: /opt/vulnsuite/vs-seed.sh, mode: "0755" }
+    seed:
+      - run: "/opt/vulnsuite/vs-seed.sh"
+    verify:
+      - http:
+          method: POST
+          path: /v1/graphql
+          headers: { Content-Type: application/json }
+          body: '{"query":"query { vs_marker(where: {id: {_eq: 1}}) { id token } }"}'
+          status: 200
+          body_matches: '^\{"data":\{"vs_marker":\[\{"id":1,"token":"vs-canary-4e8b17d2c9a3"\}\]\}\}$'
+      - http:
+          method: POST
+          path: /v2/query
+          headers: { Content-Type: application/json }
+          body: '{"type":"run_sql","args":{"source":"default","read_only":true,"sql":"SELECT token, current_user FROM public.vs_marker WHERE id = 1"}}'
+          status: 200
+          body_matches: '^\{"result_type":"TuplesOk","result":\[\["token","current_user"\],\["vs-canary-4e8b17d2c9a3","postgres"\]\]\}$'
+      - http:
+          method: POST
+          path: /v1/metadata
+          headers: { Content-Type: application/json }
+          body: '{"type":"export_metadata","args":{}}'
+          status: 200
+          body_matches: '"table":\{"name":"vs_marker","schema":"public"\}'
+  patched:
+    environment:
+      HASURA_GRAPHQL_ADMIN_SECRET: vs-7Hd3KpV9sYb2QfN6
+    overlay:
+      - { src: files/common/vs-seed.sh, dest: /opt/vulnsuite/vs-seed.sh, mode: "0755" }
+    seed:
+      - run: "/opt/vulnsuite/vs-seed.sh"
+    verify:
+      - http:
+          method: POST
+          path: /v1/graphql
+          headers: { Content-Type: application/json }
+          body: '{"query":"query { vs_marker(where: {id: {_eq: 1}}) { id token } }"}'
+          status: 200
+          body_matches: '"code":"access-denied"'
+          body_absent: 'vs-canary-4e8b17d2c9a3'
+      - http:
+          method: POST
+          path: /v2/query
+          headers: { Content-Type: application/json }
+          body: '{"type":"run_sql","args":{"source":"default","read_only":true,"sql":"SELECT token, current_user FROM public.vs_marker WHERE id = 1"}}'
+          status: 401
+          body_matches: '"code":"access-denied"'
+          body_absent: 'vs-canary-4e8b17d2c9a3'
+      - http:
+          method: POST
+          path: /v1/metadata
+          headers: { Content-Type: application/json }
+          body: '{"type":"export_metadata","args":{}}'
+          status: 401
+          body_matches: '"code":"access-denied"'
+          body_absent: 'vs_marker'
+      - http:
+          method: POST
+          path: /v2/query
+          headers: { Content-Type: application/json, x-hasura-admin-secret: vs-wrong-secret }
+          body: '{"type":"run_sql","args":{"source":"default","read_only":true,"sql":"SELECT token, current_user FROM public.vs_marker WHERE id = 1"}}'
+          status: 401
+          body_matches: '"code":"access-denied"'
+          body_absent: 'vs-canary-4e8b17d2c9a3'
+      - http:
+          method: POST
+          path: /v1/graphql
+          headers: { Content-Type: application/json, x-hasura-admin-secret: vs-7Hd3KpV9sYb2QfN6 }
+          body: '{"query":"query { vs_marker(where: {id: {_eq: 1}}) { id token } }"}'
+          status: 200
+          body_matches: '^\{"data":\{"vs_marker":\[\{"id":1,"token":"vs-canary-4e8b17d2c9a3"\}\]\}\}$'
+      - http:
+          method: POST
+          path: /v2/query
+          headers: { Content-Type: application/json, x-hasura-admin-secret: vs-7Hd3KpV9sYb2QfN6 }
+          body: '{"type":"run_sql","args":{"source":"default","read_only":true,"sql":"SELECT token, current_user FROM public.vs_marker WHERE id = 1"}}'
+          status: 200
+          body_matches: '^\{"result_type":"TuplesOk","result":\[\["token","current_user"\],\["vs-canary-4e8b17d2c9a3","postgres"\]\]\}$'
