@@ -1,0 +1,92 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: vnc-unauthenticated-access
+  summary: >-
+    An x11vnc server exporting an X display on TCP port 5900 with no password
+    file offers RFB security type 1 (None), so any client that can reach the
+    port gets the desktop without credentials: it reads the screen and injects
+    pointer and keyboard input as the logged-in user (CWE-306). The patched
+    state adds "rfbauth" with a password file, so only type 2 (VNC
+    Authentication) is offered. Verified benignly by completing the RFB
+    handshake with type None, reading the desktop name and a 16x16 pixel
+    region, and moving the pointer.
+  vuln_refs: [VS-MISCONF-VNC-NO-AUTH]
+  cwe: [CWE-306]
+  severity: critical
+  class: [misconfig, exposure]
+  tags: [vnc, rfb, x11vnc, xvfb, remote-desktop, unauth, missing-authentication, misconfiguration, config-axis]
+  references:
+    - https://www.rfc-editor.org/rfc/rfc6143#section-7.1.2
+    - https://manpages.debian.org/trixie/x11vnc/x11vnc.1.en.html
+    - https://github.com/LibVNC/x11vnc
+    - https://cwe.mitre.org/data/definitions/306.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:unauth-vnc-server-detect"]
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: build
+  context: build
+  dockerfile: Dockerfile
+
+service:
+  ports:
+    - { container: 5900, protocol: tcp }
+  healthcheck:
+    tcp: { port: 5900 }
+    timeout: 60s
+
+states:
+  vulnerable:
+    verify:
+      - net:
+          port: 5900
+          timeout: 15
+          steps:
+            - expect: "^RFB 003\\.008\\n$"
+            - send: "RFB 003.008\n"
+              expect: "^\\x01\\x01$"
+            - send: "\x01"
+              expect: "^\\x00\\x00\\x00\\x00$"
+            - send: "\x01"
+              expect: "^\\x04\\x00\\x03\\x00[\\s\\S]{16}\\x00\\x00\\x00\\x13vs-desktop-4e9a17c2$"
+      - exec:
+          run: "vs-vnc-probe"
+          expect_exit: 0
+          stdout_matches: '^version: RFB 003\.008\nsecurity types: 1 \(None\)\nnone: accepted\ndesktop: 1024x768 vs-desktop-4e9a17c2\nframebuffer: 16x16 region read \(32 bits per pixel\)\npointer: moved by the client \(confirmed by the X server\)\n?$'
+          timeout: 30
+  patched:
+    overlay:
+      - { src: files/patched/x11vncrc, dest: x11vncrc }
+    verify:
+      - net:
+          port: 5900
+          timeout: 15
+          steps:
+            - expect: "^RFB 003\\.008\\n$"
+            - send: "RFB 003.008\n"
+              expect: "^\\x01\\x02$"
+            - send: "\x02"
+              expect: "^[\\s\\S]{4,16}$"
+            - send: "\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0"
+              expect: "^\\x00\\x00\\x00\\x01"
+              expect_absent: "vs-desktop-4e9a17c2"
+      - exec:
+          run: "vs-vnc-probe"
+          expect_exit: 0
+          stdout_matches: '^version: RFB 003\.008\nsecurity types: 2 \(VncAuth\)\nnone: refused \(connection closed by the server\)\n?$'
+          timeout: 30
+      - exec:
+          run: "vs-vnc-probe vsVnc7c4"
+          expect_exit: 0
+          stdout_matches: '^version: RFB 003\.008\nsecurity types: 2 \(VncAuth\)\nvncauth: accepted\ndesktop: 1024x768 vs-desktop-4e9a17c2\nframebuffer: 16x16 region read \(32 bits per pixel\)\npointer: moved by the client \(confirmed by the X server\)\n?$'
+          timeout: 30
