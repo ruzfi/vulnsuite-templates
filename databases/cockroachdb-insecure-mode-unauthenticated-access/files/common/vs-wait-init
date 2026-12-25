@@ -1,0 +1,10 @@
+#!/bin/bash
+# Waits for the image entrypoint to finish its first-start initialisation
+# (certificates, optional user, /docker-entrypoint-initdb.d), which it marks
+# by writing /cockroach/init_success.
+for _ in $(seq 1 180); do
+  [ -s /cockroach/init_success ] && exit 0
+  sleep 1
+done
+echo "init did not finish" >&2
+exit 1
