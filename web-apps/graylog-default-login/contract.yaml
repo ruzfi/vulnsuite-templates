@@ -1,0 +1,198 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: graylog-default-login
+  summary: >-
+    Graylog Open 6.1.16 from the official image, started with the root
+    password hash that the vendor's Docker instructions printed for years as
+    an example: the SHA-256 of "admin". Graylog has no built-in password; the
+    root account takes whatever hash root_password_sha2 holds, and nothing
+    asks for a new one on first login. Anyone who reaches port 9000 with
+    admin / admin is therefore the root user with every permission: all
+    ingested log messages, inputs, streams and pipelines, users and API
+    tokens, and the outputs and notifications the server acts on (CWE-1392).
+    The patched state is the same image and settings with the hash of a long
+    random password in GRAYLOG_ROOT_PASSWORD_SHA2, nothing else. Verified
+    benignly by signing in and reading the own account, the node information
+    and the user list; nothing is created or changed.
+  vuln_refs: [VS-MISCONF-GRAYLOG-DEFAULT-LOGIN]
+  cwe: [CWE-1392]
+  severity: high
+  class: [misconfig, default-login]
+  tags: [graylog, java, logging, log-management, default-credentials, misconfiguration, config-axis, needs-db, multi-arch, heavy]
+  references:
+    - https://go2docs.graylog.org/5-0/downloading_and_installing_graylog/docker_installation.htm
+    - https://github.com/Graylog2/documentation/blob/4.2/pages/installation/docker.rst
+    - https://github.com/Graylog2/graylog2-server/blob/6.1.16/misc/graylog.conf
+    - https://github.com/Graylog2/graylog-docker/blob/6.1/README.md
+    - https://hub.docker.com/r/graylog/graylog
+    - https://cwe.mitre.org/data/definitions/1392.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:graylog-default-login"]
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+requires:
+  arch: [amd64, arm64]
+
+base:
+  kind: image
+  image: graylog/graylog:6.1.16
+  digest: sha256:c43d68d0af1d4decc7fa63effe0a065d04f1eca4b7b13d160ac8c501452cf3fe
+
+service:
+  ports:
+    - { container: 9000, protocol: http }
+  environment:
+    GRAYLOG_NODE_ID_FILE: /usr/share/graylog/data/config/node-id
+    GRAYLOG_PASSWORD_SECRET: vs-graylog-secret-3f9c1e7a5b2d8460
+    GRAYLOG_HTTP_BIND_ADDRESS: "0.0.0.0:9000"
+    GRAYLOG_MONGODB_URI: mongodb://mongodb:27017/graylog
+    GRAYLOG_ELASTICSEARCH_HOSTS: http://opensearch:9200
+    GRAYLOG_SERVER_JAVA_OPTS: "-Xms512m -Xmx512m"
+  sidecars:
+    - name: mongodb
+      image: mongo:6.0.19
+      digest: sha256:c35c7d7d3701bce52963da0d0c75d555fb88e65fe39f67a28d03dd826dc8417a
+    - name: opensearch
+      image: opensearchproject/opensearch:2.15.0
+      digest: sha256:1963b3ece46dfe1a17cd633fb2e9cea22bd20753a295f39c2f513ce0070cad42
+      environment:
+        discovery.type: single-node
+        cluster.name: vulnsuite-graylog-default-login
+        action.auto_create_index: "false"
+        plugins.security.disabled: "true"
+        DISABLE_INSTALL_DEMO_CONFIG: "true"
+        DISABLE_PERFORMANCE_ANALYZER_AGENT_CLI: "true"
+        cluster.routing.allocation.disk.threshold_enabled: "false"
+        OPENSEARCH_JAVA_OPTS: "-Xms512m -Xmx512m"
+  healthcheck:
+    http: { path: /api/, status: 200 }
+    timeout: 600s
+
+states:
+  vulnerable:
+    environment:
+      GRAYLOG_ROOT_PASSWORD_SHA2: 8c6976e5b5410415bde908bd4dee15dfb167a9c873fc4bb8a81f6f2ab448a918
+    verify:
+      - http:
+          path: /api/
+          headers: { Accept: application/json }
+          status: 200
+          body_matches: '"version":"6\.1\.16\+'
+      - http:
+          path: /api/system
+          headers: { Accept: application/json }
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic realm="Graylog Server"$' }
+          body_absent: cluster_id
+      - http:
+          path: /api/system
+          headers: { Accept: application/json, Authorization: "Basic YWRtaW46dnMtd3Jvbmc=" }
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic realm="Graylog Server"$' }
+          body_absent: cluster_id
+      - http:
+          method: POST
+          path: /api/system/sessions
+          headers: { Content-Type: application/json, Accept: application/json, X-Requested-By: vulnsuite }
+          body: '{"username":"admin","password":"vs-wrong","host":""}'
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic realm="Graylog Server session"$' }
+          header_absent: [Set-Cookie]
+          body_absent: session_id
+      - http:
+          method: POST
+          path: /api/system/sessions
+          headers: { Content-Type: application/json, Accept: application/json, X-Requested-By: vulnsuite }
+          body: '{"username":"admin","password":"admin","host":""}'
+          status: 200
+          header_matches: { Set-Cookie: '^authentication=[0-9a-f-]{36};' }
+          body_matches: '"session_id":"[0-9a-f-]{36}","username":"admin","user_id":"local:admin"\}$'
+      - http:
+          path: /api/users/admin
+          headers: { Accept: application/json, Authorization: "Basic YWRtaW46YWRtaW4=" }
+          status: 200
+          body_matches: '^\{"id":"local:admin","username":"admin",[^{}]*"full_name":"Administrator","permissions":\["\*"\],[\s\S]*"roles":\["Admin"\],"read_only":true,'
+      - http:
+          path: /api/system
+          headers: { Accept: application/json, Authorization: "Basic YWRtaW46YWRtaW4=" }
+          status: 200
+          body_matches: '^\{"facility":"graylog-server",[^{}]*"version":"6\.1\.16\+[^{}]*"lifecycle":"running"'
+      - http:
+          path: /api/users
+          headers: { Accept: application/json, Authorization: "Basic YWRtaW46YWRtaW4=" }
+          status: 200
+          body_matches: '^\{"users":\[\{"id":"local:admin","username":"admin",'
+  patched:
+    environment:
+      GRAYLOG_ROOT_PASSWORD_SHA2: 5067b70d20b95fcd63895f03cca81894f50e7d1a77602cb60eca58557551bdd9
+    verify:
+      - http:
+          path: /api/
+          headers: { Accept: application/json }
+          status: 200
+          body_matches: '"version":"6\.1\.16\+'
+      - http:
+          path: /api/system
+          headers: { Accept: application/json }
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic realm="Graylog Server"$' }
+          body_absent: cluster_id
+      - http:
+          method: POST
+          path: /api/system/sessions
+          headers: { Content-Type: application/json, Accept: application/json, X-Requested-By: vulnsuite }
+          body: '{"username":"admin","password":"admin","host":""}'
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic realm="Graylog Server session"$' }
+          header_absent: [Set-Cookie]
+          body_absent: session_id
+      - http:
+          path: /api/system
+          headers: { Accept: application/json, Authorization: "Basic YWRtaW46YWRtaW4=" }
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic realm="Graylog Server"$' }
+          body_absent: cluster_id
+      - http:
+          path: /api/users/admin
+          headers: { Accept: application/json, Authorization: "Basic YWRtaW46YWRtaW4=" }
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic realm="Graylog Server"$' }
+          body_absent: permissions
+      - http:
+          path: /api/users
+          headers: { Accept: application/json, Authorization: "Basic YWRtaW46YWRtaW4=" }
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic realm="Graylog Server"$' }
+          body_absent: username
+      - http:
+          method: POST
+          path: /api/system/sessions
+          headers: { Content-Type: application/json, Accept: application/json, X-Requested-By: vulnsuite }
+          body: '{"username":"admin","password":"Vs-5mK8rT2wQx9Lb4Hn7Jd3","host":""}'
+          status: 200
+          header_matches: { Set-Cookie: '^authentication=[0-9a-f-]{36};' }
+          body_matches: '"session_id":"[0-9a-f-]{36}","username":"admin","user_id":"local:admin"\}$'
+      - http:
+          path: /api/users/admin
+          headers: { Accept: application/json, Authorization: "Basic YWRtaW46VnMtNW1LOHJUMndReDlMYjRIbjdKZDM=" }
+          status: 200
+          body_matches: '^\{"id":"local:admin","username":"admin",[^{}]*"full_name":"Administrator","permissions":\["\*"\],[\s\S]*"roles":\["Admin"\],"read_only":true,'
+      - http:
+          path: /api/system
+          headers: { Accept: application/json, Authorization: "Basic YWRtaW46VnMtNW1LOHJUMndReDlMYjRIbjdKZDM=" }
+          status: 200
+          body_matches: '^\{"facility":"graylog-server",[^{}]*"version":"6\.1\.16\+[^{}]*"lifecycle":"running"'
+      - http:
+          path: /api/users
+          headers: { Accept: application/json, Authorization: "Basic YWRtaW46VnMtNW1LOHJUMndReDlMYjRIbjdKZDM=" }
+          status: 200
+          body_matches: '^\{"users":\[\{"id":"local:admin","username":"admin",'
