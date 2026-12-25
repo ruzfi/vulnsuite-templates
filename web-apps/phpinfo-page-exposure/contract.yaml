@@ -1,0 +1,94 @@
+apiVersion: vulnsuite/v1
+kind: Target
+metadata:
+  id: phpinfo-page-exposure
+  summary: >-
+    A phpinfo() diagnostic page left in the document root of a PHP site
+    (/phpinfo.php and its common alias /info.php) answers anyone without
+    authentication and prints the process environment, including the database
+    password and API key the application receives as environment variables,
+    plus absolute paths, loaded modules and exact versions (CWE-489 /
+    CWE-497). Verified by reading canary secrets back from the page.
+  vuln_refs: [VS-MISCONF-PHPINFO-PAGE]
+  cwe: [CWE-489, CWE-497, CWE-200]
+  severity: medium
+  class: [misconfig, exposure]
+  tags: [php, apache, phpinfo, debug, info-disclosure, misconfiguration]
+  references:
+    - https://www.php.net/manual/en/function.phpinfo.php
+    - https://owasp.org/www-project-web-security-testing-guide/v42/4-Web_Application_Security_Testing/02-Configuration_and_Deployment_Management_Testing/02-Test_Application_Platform_Configuration
+    - https://cwe.mitre.org/data/definitions/489.html
+    - https://cwe.mitre.org/data/definitions/497.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:phpinfo-files"]
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: image
+  image: php:8.4.26-apache
+  digest: sha256:60111400ff77bdc44fa79b4f072afe49a42abba71e0846ad496be4761dc9c11a
+
+service:
+  ports:
+    - { container: 80, protocol: http }
+  environment:
+    DB_HOST: db.internal
+    DB_NAME: harbor_books
+    DB_PASSWORD: vs-canary-db-8k2v5n1x7q4m
+    PAYMENT_API_KEY: vs-canary-key-3f9a60c1d7b24e85
+  healthcheck:
+    http: { path: /, status: 200 }
+    timeout: 90s
+
+states:
+  vulnerable:
+    overlay:
+      - { src: files/common/index.php, dest: /var/www/html/index.php, mode: "0644" }
+      - { src: files/vulnerable/phpinfo.php, dest: /var/www/html/phpinfo.php, mode: "0644" }
+      - { src: files/vulnerable/info.php, dest: /var/www/html/info.php, mode: "0644" }
+    verify:
+      - http:
+          method: GET
+          path: "/"
+          status: 200
+          body_matches: "<h1>Harbor Books</h1>"
+          body_absent: "vs-canary"
+      - http:
+          method: GET
+          path: "/phpinfo.php"
+          status: 200
+          body_matches: '(?s)<title>PHP 8\.4\.26 - phpinfo\(\)</title>.*<td class="e">Server API </td><td class="v">Apache 2 Handler </td>.*<td class="e">DOCUMENT_ROOT </td><td class="v">/var/www/html </td>.*<td class="e">DB_PASSWORD </td><td class="v">vs-canary-db-8k2v5n1x7q4m </td>.*<td class="e">\$_ENV\[''PAYMENT_API_KEY''\]</td><td class="v">vs-canary-key-3f9a60c1d7b24e85</td>'
+      - http:
+          method: GET
+          path: "/info.php"
+          status: 200
+          body_matches: '(?s)<title>PHP 8\.4\.26 - phpinfo\(\)</title>.*<td class="e">DB_PASSWORD </td><td class="v">vs-canary-db-8k2v5n1x7q4m </td>.*<td class="e">PAYMENT_API_KEY </td><td class="v">vs-canary-key-3f9a60c1d7b24e85 </td>'
+  patched:
+    overlay:
+      - { src: files/common/index.php, dest: /var/www/html/index.php, mode: "0644" }
+    verify:
+      - http:
+          method: GET
+          path: "/"
+          status: 200
+          body_matches: "<h1>Harbor Books</h1>"
+          body_absent: "vs-canary"
+      - http:
+          method: GET
+          path: "/phpinfo.php"
+          status: 404
+          body_matches: "<title>404 Not Found</title>"
+          body_absent: "vs-canary|phpinfo\\(\\)|DB_PASSWORD"
+      - http:
+          method: GET
+          path: "/info.php"
+          status: 404
+          body_matches: "<title>404 Not Found</title>"
+          body_absent: "vs-canary|phpinfo\\(\\)|DB_PASSWORD"
