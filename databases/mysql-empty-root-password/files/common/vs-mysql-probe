@@ -1,0 +1,53 @@
+#!/bin/bash
+# Remote-client probe, run inside the target container with the image's own
+# mysql client over TCP against the container's non-loopback address, so the
+# root@'%' account decides and the local socket plays no part.
+# Usage: vs-mysql-probe [password]
+password="${1:-}"
+
+addr=""
+while read -r ip names; do
+  case " $names " in
+    *" $HOSTNAME "*) addr=$ip ;;
+  esac
+done < /etc/hosts
+case "$addr" in
+  ""|127.*|::1) echo "target: non-loopback no"; exit 1 ;;
+esac
+echo "target: non-loopback yes"
+
+unset MYSQL_PWD MYSQL_HOST MYSQL_TCP_PORT MYSQL_UNIX_PORT MYSQL_TEST_LOGIN_FILE
+
+sql() {
+  local auth=--skip-password
+  [ -n "$pw" ] && auth=--password=$pw
+  mysql --no-defaults --protocol=TCP -h "$addr" -P 3306 -u root "$auth" \
+    --connect-timeout=10 -D vsdemo -N -B -e "$1" 2>&1 | grep -v 'Using a password on the command line'
+  return "${PIPESTATUS[0]}"
+}
+
+reason() {
+  local code using
+  code=$(printf '%s\n' "$1" | sed -n 's/^ERROR \([0-9]*\) .*/\1/p' | head -n 1)
+  using=$(printf '%s\n' "$1" | sed -n 's/.*(using password: \([A-Z]*\)).*/\1/p' | head -n 1)
+  echo "code=${code:-none} using-password=${using:-unknown}"
+}
+
+session() {
+  local label=$1 out
+  if ! out=$(sql "SELECT CONCAT(CURRENT_USER(), ' version=', VERSION())"); then
+    echo "$label connect: refused $(reason "$out")"
+    return
+  fi
+  echo "$label connect: ok user=$out"
+  echo "$label account: $(sql "SELECT CONCAT('plugin=', plugin, ' password=', IF(authentication_string = '', 'empty', 'set'), ' super=', Super_priv, ' file=', File_priv, ' grant=', Grant_priv) FROM mysql.user WHERE CONCAT(user, '@', host) = CURRENT_USER()")"
+  echo "$label read: ok token=$(sql "SELECT token FROM canary WHERE id = 1")"
+}
+
+pw="" session anonymous
+if [ -n "$password" ]; then
+  pw=vs-wrong session "wrong password"
+  pw=$password session password
+else
+  echo "password: skipped, no password configured"
+fi
