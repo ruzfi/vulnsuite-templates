@@ -1,0 +1,135 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: thingsboard-default-login
+  summary: >-
+    ThingsBoard Community Edition whose accounts still have the passwords the
+    installer gives them: the system administrator sysadmin@thingsboard.org /
+    sysadmin and, with the demo data the single-container image loads, the
+    tenant administrator tenant@thingsboard.org / tenant and the customer
+    users customer, customerA, customerB and customerC@thingsboard.org /
+    customer. Nothing asks for a new password. Anyone who reaches port 9090
+    posts the well-known pair to api/auth/login and gets a JWT for the whole
+    REST API. As the system administrator that is every tenant and its
+    administrators, the tenant profiles and the platform settings (mail
+    server, security policy, OAuth2); as the tenant administrator it is all
+    devices with their credentials, telemetry, dashboards and rule chains
+    (CWE-1392). The patched state is the same image with the password of
+    every installer account changed once through api/auth/changePassword,
+    nothing else. Verified benignly by reading the tenant list and the
+    platform settings and by creating, listing and deleting one empty tenant.
+  vuln_refs: [VS-MISCONF-THINGSBOARD-DEFAULT-LOGIN]
+  cwe: [CWE-1392]
+  severity: high
+  class: [misconfig, default-login]
+  tags: [thingsboard, iot-platform, java, default-credentials, misconfiguration, config-axis, multi-arch]
+  references:
+    - https://thingsboard.io/docs/user-guide/install/docker/
+    - https://thingsboard.io/docs/samples/demo-account/
+    - https://thingsboard.io/docs/user-guide/ui/security-settings/
+    - https://thingsboard.io/docs/reference/rest-api/
+    - https://github.com/thingsboard/thingsboard/blob/v3.6.4/application/src/main/java/org/thingsboard/server/service/install/DefaultSystemDataLoaderService.java
+    - https://hub.docker.com/r/thingsboard/tb-postgres
+    - https://cwe.mitre.org/data/definitions/1392.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:thingsboard-default-login"]
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+requires:
+  arch: [amd64, arm64]
+
+base:
+  kind: image
+  image: thingsboard/tb-postgres:3.6.4
+  digest: sha256:2a01a8cd23121c5ba4909daba9105b1db25449e099492194c598e5cf85250d9d
+
+service:
+  ports:
+    - { container: 9090, protocol: http }
+  environment:
+    JAVA_OPTS: "-Xms256m -Xmx768m"
+  healthcheck:
+    http: { path: /login, status: 200 }
+    timeout: 600s
+
+states:
+  vulnerable:
+    overlay:
+      - { src: files/common/vs-thingsboard.sh, dest: /opt/vulnsuite/vs-thingsboard.sh, mode: "0755" }
+    seed:
+      - run: "sh /opt/vulnsuite/vs-thingsboard.sh seed"
+    verify:
+      - http:
+          path: "/api/tenants?pageSize=20&page=0"
+          status: 401
+          body_matches: '"message":"Authentication failed"'
+          body_absent: '"title"'
+      - http:
+          method: POST
+          path: /api/auth/login
+          headers: { Content-Type: application/json }
+          body: '{"username":"sysadmin@thingsboard.org","password":"vs-wrong"}'
+          status: 401
+          body_matches: '"message":"Invalid username or password"'
+          body_absent: refreshToken
+      - http:
+          method: POST
+          path: /api/auth/login
+          headers: { Content-Type: application/json }
+          body: '{"username":"sysadmin@thingsboard.org","password":"sysadmin"}'
+          status: 200
+          header_matches: { Content-Type: "^application/json" }
+          body_matches: '^\{"token":"eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+","refreshToken":"eyJ'
+      - exec:
+          run: sh /opt/vulnsuite/vs-thingsboard.sh probe
+          expect_exit: 0
+          timeout: 120
+          stdout_matches: '^no token: tenants=401 settings=401\nwrong password: login=401\ndefault sysadmin: login=200 authority=SYS_ADMIN version=3\.6\.4\ndefault sysadmin token: tenants=200 \[Tenant\] settings=200 security=200\ndefault sysadmin token: create vs-probe=200 listed=\[Tenant vs-probe\] delete=200 after=\[Tenant\]\ndefault tenant: login=200 authority=TENANT_ADMIN tenants=403\ndefault customer: login=200 authority=CUSTOMER_USER tenants=403\nchanged password: not set\n$'
+  patched:
+    overlay:
+      - { src: files/common/vs-thingsboard.sh, dest: /opt/vulnsuite/vs-thingsboard.sh, mode: "0755" }
+    seed:
+      - run: "sh /opt/vulnsuite/vs-thingsboard.sh seed change-passwords"
+    verify:
+      - http:
+          path: "/api/tenants?pageSize=20&page=0"
+          status: 401
+          body_matches: '"message":"Authentication failed"'
+          body_absent: '"title"'
+      - http:
+          method: POST
+          path: /api/auth/login
+          headers: { Content-Type: application/json }
+          body: '{"username":"sysadmin@thingsboard.org","password":"sysadmin"}'
+          status: 401
+          body_matches: '"message":"Invalid username or password"'
+          body_absent: refreshToken
+      - http:
+          method: POST
+          path: /api/auth/login
+          headers: { Content-Type: application/json }
+          body: '{"username":"tenant@thingsboard.org","password":"tenant"}'
+          status: 401
+          body_matches: '"message":"Invalid username or password"'
+          body_absent: refreshToken
+      - http:
+          method: POST
+          path: /api/auth/login
+          headers: { Content-Type: application/json }
+          body: '{"username":"sysadmin@thingsboard.org","password":"Vs-6hT2qN8wXb4Rk9Ld3Mz7"}'
+          status: 200
+          header_matches: { Content-Type: "^application/json" }
+          body_matches: '^\{"token":"eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+","refreshToken":"eyJ'
+      - exec:
+          run: sh /opt/vulnsuite/vs-thingsboard.sh probe changed
+          expect_exit: 0
+          timeout: 120
+          stdout_matches: '^no token: tenants=401 settings=401\nwrong password: login=401\ndefault sysadmin: login=401\ndefault tenant: login=401\ndefault customer: login=401\nchanged sysadmin: login=200 authority=SYS_ADMIN version=3\.6\.4\nchanged sysadmin token: tenants=200 \[Tenant\] settings=200 security=200\nchanged tenant: login=200 authority=TENANT_ADMIN tenants=403\nchanged customer: login=200 authority=CUSTOMER_USER tenants=403\n$'
