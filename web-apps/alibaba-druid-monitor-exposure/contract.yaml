@@ -1,0 +1,107 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: alibaba-druid-monitor-exposure
+  summary: "The Alibaba Druid JDBC connection pool (com.alibaba:druid, not Apache Druid) ships a monitoring console, StatViewServlet, that a Spring Boot app publishes at /druid/ once stat-view-servlet.enabled is set. Opened to remote clients with no login-username and login-password, its JSON endpoints give any visitor the JDBC URL and database user, every SQL statement the pool has executed, the live HTTP session ids and per-URI statistics (shown benignly by reading canary values back from /druid/datasource.json and /druid/sql.json)."
+  vuln_refs: [VS-MISCONF-ALIBABA-DRUID-MONITOR]
+  cwe: [CWE-306, CWE-200]
+  severity: high
+  class: [misconfig, exposure]
+  tags: [alibaba-druid, druid, spring-boot, java, jdbc, info-disclosure, misconfiguration, unauth, config-axis, build-from-source]
+  references:
+    - https://github.com/alibaba/druid/wiki/%E9%85%8D%E7%BD%AE_StatViewServlet%E9%85%8D%E7%BD%AE
+    - https://github.com/alibaba/druid/tree/1.2.23/druid-spring-boot-starter
+    - https://github.com/alibaba/druid/blob/1.2.23/core/src/main/java/com/alibaba/druid/support/http/ResourceServlet.java
+    - https://cwe.mitre.org/data/definitions/306.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:druid-monitor"]
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: build
+  context: src
+  dockerfile: Dockerfile
+
+service:
+  ports:
+    - { container: 8080, protocol: http }
+  healthcheck:
+    http: { path: /api/orders, status: 200 }
+    timeout: 180s
+
+states:
+  vulnerable:
+    verify:
+      - http:
+          method: GET
+          path: "/druid/datasource.json"
+          status: 200
+          body_matches: "\"URL\":\"jdbc:h2:mem:vs_canary_db_7f3a91;DB_CLOSE_DELAY=-1\",\"UserName\":\"vs_canary_user_5d20\""
+      - http:
+          method: GET
+          path: "/druid/sql.json"
+          status: 200
+          body_matches: "\"SQL\":\"SELECT id, item FROM orders WHERE channel <> 'vs-canary-sql-c41e' ORDER BY id\""
+      - http:
+          method: GET
+          path: "/druid/websession.json"
+          status: 200
+          body_matches: "\"SESSIONID\":\"[0-9A-F]{32}\""
+      - http:
+          method: GET
+          path: "/druid/weburi.json"
+          status: 200
+          body_matches: "\"URI\":\"/api/orders\""
+  patched:
+    environment:
+      SPRING_DATASOURCE_DRUID_STATVIEWSERVLET_LOGINUSERNAME: "monitor"
+      SPRING_DATASOURCE_DRUID_STATVIEWSERVLET_LOGINPASSWORD: "vs-druid-console-9b1f4e"
+    verify:
+      - http:
+          method: GET
+          path: "/druid/datasource.json"
+          status: 302
+          header_matches:
+            Location: "/druid/login\\.html$"
+          body_absent: "vs_canary"
+      - http:
+          method: GET
+          path: "/druid/sql.json"
+          status: 302
+          header_matches:
+            Location: "/druid/login\\.html$"
+          body_absent: "vs-canary-sql-c41e"
+      - http:
+          method: GET
+          path: "/druid/websession.json"
+          status: 302
+          header_matches:
+            Location: "/druid/login\\.html$"
+          body_absent: "SESSIONID"
+      - http:
+          method: GET
+          path: "/druid/weburi.json"
+          status: 302
+          header_matches:
+            Location: "/druid/login\\.html$"
+          body_absent: "/api/orders"
+      - http:
+          method: POST
+          path: "/druid/submitLogin"
+          headers:
+            Content-Type: application/x-www-form-urlencoded
+          body: "loginUsername=monitor&loginPassword=not-the-password"
+          status: 200
+          body_matches: "^error$"
+      - exec:
+          run: "rm -f /tmp/druid.jar; curl -s -c /tmp/druid.jar -d 'loginUsername=monitor&loginPassword=vs-druid-console-9b1f4e' http://127.0.0.1:8080/druid/submitLogin; echo; curl -s -b /tmp/druid.jar http://127.0.0.1:8080/druid/datasource.json; echo; curl -s -b /tmp/druid.jar http://127.0.0.1:8080/druid/sql.json; rm -f /tmp/druid.jar"
+          expect_exit: 0
+          stdout_matches: "^success\\n.*\"UserName\":\"vs_canary_user_5d20\".*\\n.*vs-canary-sql-c41e"
