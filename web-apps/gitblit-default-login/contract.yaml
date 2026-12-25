@@ -1,0 +1,126 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: gitblit-default-login
+  summary: >-
+    Gitblit GO 1.10.0 from the upstream release archive, whose user file
+    data/users.conf still holds the one account the archive ships with:
+    admin / admin, with the administrator role. Nothing asks for a change, so
+    anyone who reaches the web port logs in as the administrator, through
+    the web form or with HTTP Basic on the RPC servlet, and can create, edit
+    and delete repositories, users and teams and read every repository the
+    server hosts (CWE-1392). The patched state is the same
+    build with that password replaced by a long random one, nothing else.
+    Verified benignly by reading the account's own user record and the
+    administrator's user list; nothing is created or changed.
+  vuln_refs: [VS-MISCONF-GITBLIT-DEFAULT-LOGIN]
+  cwe: [CWE-1392]
+  severity: high
+  class: [misconfig, default-login]
+  tags: [gitblit, git, scm, java, default-credentials, misconfiguration, config-axis]
+  references:
+    - https://www.gitblit.com/setup_go.html
+    - https://www.gitblit.com/administration.html
+    - https://www.gitblit.com/rpc.html
+    - https://github.com/gitblit-org/gitblit/blob/v1.10.0/src/main/distrib/data/users.conf
+    - https://github.com/gitblit-org/gitblit/releases/tag/v1.10.0
+    - https://cwe.mitre.org/data/definitions/1392.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:gitblit-default-login"]
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: build
+  context: src
+
+requires:
+  arch: [amd64, arm64]
+
+service:
+  ports:
+    - { container: 8080, protocol: http }
+  healthcheck:
+    http: { path: /, status: 200 }
+    timeout: 120s
+
+states:
+  vulnerable:
+    verify:
+      - exec:
+          run: "cd /opt/gitblit/data && if cmp -s users.conf.dist /opt/vs/users.conf.state; then echo same; else echo differs; fi; cat users.conf.dist"
+          expect_exit: 0
+          stdout_matches: '^same\n\[user "admin"\]\n\tpassword = admin\n\trole = "#admin"\n\trole = "#notfederated"\n$'
+          timeout: 10
+      - http:
+          path: /
+          status: 200
+          body_matches: '<title>Gitblit</title>[\s\S]*<span>v1\.10\.0</span>'
+      - http:
+          path: "/rpc/?req=GET_USER"
+          status: 403
+          body_absent: '"username"'
+      - http:
+          path: "/rpc/?req=GET_USER"
+          headers: { Authorization: "Basic YWRtaW46dnMtd3Jvbmc=" }
+          status: 403
+          body_absent: '"username"'
+      - http:
+          path: "/rpc/?req=GET_USER"
+          headers: { Authorization: "Basic YWRtaW46YWRtaW4=" }
+          status: 200
+          body_matches: '^\{"username":"admin",.*"canAdmin":true,.*"isAuthenticated":true,'
+      - exec:
+          run: "/opt/vs/vs-login.sh admin vs-wrong"
+          expect_exit: 0
+          stdout_matches: '^rpc user: 403 \[none\]\nform login: /\?wicket:interface=[^\n]*\nusers page: 200 \[none\]\n$'
+          timeout: 60
+      - exec:
+          run: "/opt/vs/vs-login.sh admin admin"
+          expect_exit: 0
+          stdout_matches: '^rpc user: 200 \["username":"admin" "canAdmin":true\]\nform login: /\nusers page: 200 \[user list\]\n$'
+          timeout: 60
+  patched:
+    overlay:
+      - { src: files/patched/users.conf, dest: users.conf }
+    verify:
+      - exec:
+          run: "cd /opt/gitblit/data && diff users.conf.dist /opt/vs/users.conf.state | grep '^[<>]' | sed 's/^\\(> .password = \\).*/\\1<changed>/'"
+          expect_exit: 0
+          stdout_matches: '^< \tpassword = admin\n> \tpassword = <changed>\n$'
+          timeout: 10
+      - http:
+          path: /
+          status: 200
+          body_matches: '<title>Gitblit</title>[\s\S]*<span>v1\.10\.0</span>'
+      - http:
+          path: "/rpc/?req=GET_USER"
+          status: 403
+          body_absent: '"username"'
+      - http:
+          path: "/rpc/?req=GET_USER"
+          headers: { Authorization: "Basic YWRtaW46YWRtaW4=" }
+          status: 403
+          body_absent: '"username"'
+      - exec:
+          run: "/opt/vs/vs-login.sh admin admin"
+          expect_exit: 0
+          stdout_matches: '^rpc user: 403 \[none\]\nform login: /\?wicket:interface=[^\n]*\nusers page: 200 \[none\]\n$'
+          timeout: 60
+      - http:
+          path: "/rpc/?req=GET_USER"
+          headers: { Authorization: "Basic YWRtaW46dnMtZTExZjQ2NTM1MDg1ZDZmMTI2NjNkNWEzYzEyYTJlZGU=" }
+          status: 200
+          body_matches: '^\{"username":"admin",.*"canAdmin":true,.*"isAuthenticated":true,'
+      - exec:
+          run: "/opt/vs/vs-login.sh admin vs-e11f46535085d6f12663d5a3c12a2ede"
+          expect_exit: 0
+          stdout_matches: '^rpc user: 200 \["username":"admin" "canAdmin":true\]\nform login: /\nusers page: 200 \[user list\]\n$'
+          timeout: 60
