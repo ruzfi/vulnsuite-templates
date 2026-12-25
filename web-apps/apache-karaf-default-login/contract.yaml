@@ -1,0 +1,132 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: apache-karaf-default-login
+  summary: >-
+    Apache Karaf with the web console feature installed and the karaf / karaf
+    administrator account from etc/users.properties active (the release ships
+    the two lines commented out; enabling them is the documented way to get a
+    login). Anyone who reaches port 8181 logs in to /system/console with the
+    well-known pair and can install and start bundles, and the same account
+    opens the SSH console on 8101; both are code execution as the Karaf
+    process (CWE-1392). The patched state is the same build with that
+    account's password changed to a long random one. Verified benignly by
+    reading the bundle list from the web console and the Karaf version over
+    SSH.
+  vuln_refs: [VS-MISCONF-APACHE-KARAF-DEFAULT-LOGIN]
+  cwe: [CWE-1392]
+  severity: critical
+  class: [misconfig, default-login]
+  tags: [karaf, apache, java, osgi, felix, web-console, ssh, default-credentials, rce, misconfiguration, config-axis]
+  references:
+    - https://karaf.apache.org/manual/latest/webconsole
+    - https://karaf.apache.org/manual/latest/security
+    - https://karaf.apache.org/manual/latest/remote
+    - https://cwe.mitre.org/data/definitions/1392.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:karaf-default-login"]
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: build
+  context: src
+
+requires:
+  arch: [amd64, arm64]
+
+service:
+  ports:
+    - { container: 8181, protocol: http }
+    - { container: 8101, protocol: ssh, publish: true }
+  healthcheck:
+    http: { path: /system/console/bundles, status: 401 }
+    timeout: 180s
+
+states:
+  vulnerable:
+    verify:
+      - exec:
+          run: "ls /opt/apache-karaf/system/org/apache/karaf/webconsole/org.apache.karaf.webconsole.console/; diff /opt/users.properties.dist /opt/apache-karaf/etc/users.properties | grep '^[<>]'"
+          expect_exit: 0
+          stdout_matches: '^4\.4\.12\n< #karaf = karaf,_g_:admingroup\n< #_g_\\:admingroup = group,admin,manager,viewer,systembundles,ssh\n> karaf = karaf,_g_:admingroup\n> _g_\\:admingroup = group,admin,manager,viewer,systembundles,ssh\n$'
+          timeout: 10
+      - tcp:
+          port: 8101
+          banner_matches: "^SSH-2\\.0-"
+      - http:
+          path: /system/console/bundles
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic realm="karaf"$' }
+          body_absent: "Web Console - Bundles"
+      - http:
+          path: /system/console/bundles
+          headers: { Authorization: "Basic a2FyYWY6dnMtd3Jvbmc=" }
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic realm="karaf"$' }
+          body_absent: "Web Console - Bundles"
+      - http:
+          path: /system/console/bundles
+          headers: { Authorization: "Basic a2FyYWY6a2FyYWY=" }
+          status: 200
+          body_matches: '<title>Apache Karaf Web Console - Bundles</title>[\s\S]*pluginRoot = "/system/console/bundles"'
+      - http:
+          path: /system/console/bundles.json
+          headers: { Authorization: "Basic a2FyYWY6a2FyYWY=" }
+          status: 200
+          body_matches: '^\{"status":"Bundle information: \d+ bundles in total[\s\S]*"symbolicName":"org\.apache\.karaf\.webconsole\.console"'
+      - exec:
+          run: /opt/vs/vs-console-probe.sh
+          expect_exit: 0
+          timeout: 240
+          stdout_matches: '^target: non-loopback yes\nno credentials: console=401\nkaraf wrong password: console=401 ssh=refused\nkaraf default password: console=200 \[Apache Karaf Web Console - Bundles\] bundles\.json=200 \[listed\] ssh=4\.4\.12\nkaraf configured password \(default\): console=200 \[Apache Karaf Web Console - Bundles\] ssh=4\.4\.12\n$'
+  patched:
+    overlay:
+      - { src: files/patched/users.properties, dest: users.properties }
+    verify:
+      - exec:
+          run: "ls /opt/apache-karaf/system/org/apache/karaf/webconsole/org.apache.karaf.webconsole.console/; diff /opt/users.properties.dist /opt/apache-karaf/etc/users.properties | grep '^[<>]' | sed 's/^> karaf = [^,]*,/> karaf = <changed>,/'"
+          expect_exit: 0
+          stdout_matches: '^4\.4\.12\n< #karaf = karaf,_g_:admingroup\n< #_g_\\:admingroup = group,admin,manager,viewer,systembundles,ssh\n> karaf = <changed>,_g_:admingroup\n> _g_\\:admingroup = group,admin,manager,viewer,systembundles,ssh\n$'
+          timeout: 10
+      - tcp:
+          port: 8101
+          banner_matches: "^SSH-2\\.0-"
+      - http:
+          path: /system/console/bundles
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic realm="karaf"$' }
+          body_absent: "Web Console - Bundles"
+      - http:
+          path: /system/console/bundles
+          headers: { Authorization: "Basic a2FyYWY6a2FyYWY=" }
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic realm="karaf"$' }
+          body_absent: "Web Console - Bundles"
+      - http:
+          path: /system/console/bundles.json
+          headers: { Authorization: "Basic a2FyYWY6a2FyYWY=" }
+          status: 401
+          body_absent: "Bundle information"
+      - http:
+          path: /system/console/bundles
+          headers: { Authorization: "Basic a2FyYWY6dnMtZDczMzc0ZTg3MTNkNGEzMWQ0ZmMyMGI2MTkzNjEwOTQ=" }
+          status: 200
+          body_matches: '<title>Apache Karaf Web Console - Bundles</title>[\s\S]*pluginRoot = "/system/console/bundles"'
+      - http:
+          path: /system/console/bundles.json
+          headers: { Authorization: "Basic a2FyYWY6dnMtZDczMzc0ZTg3MTNkNGEzMWQ0ZmMyMGI2MTkzNjEwOTQ=" }
+          status: 200
+          body_matches: '^\{"status":"Bundle information: \d+ bundles in total[\s\S]*"symbolicName":"org\.apache\.karaf\.webconsole\.console"'
+      - exec:
+          run: /opt/vs/vs-console-probe.sh
+          expect_exit: 0
+          timeout: 240
+          stdout_matches: '^target: non-loopback yes\nno credentials: console=401\nkaraf wrong password: console=401 ssh=refused\nkaraf default password: console=401 \[none\] bundles\.json=401 \[none\] ssh=refused\nkaraf configured password \(changed\): console=200 \[Apache Karaf Web Console - Bundles\] ssh=4\.4\.12\n$'
