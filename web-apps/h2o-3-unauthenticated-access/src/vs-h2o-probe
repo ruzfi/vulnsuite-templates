@@ -1,0 +1,86 @@
+#!/bin/bash
+# Verify probe, run inside the target container against the H2O-3 REST API on
+# the container's own non-loopback address, as a network client would use it.
+#
+#   vs-h2o-probe                             no credentials
+#   vs-h2o-probe --user NAME --password PW   HTTP Basic credentials
+#
+#  cloud:     GET /3/Cloud, the cluster status
+#  typeahead: GET /3/Typeahead/files, the listing of /home/h2o
+#  import:    GET /3/ImportFiles for the token file, which registers it as a
+#             frame key
+#  parse:     POST /3/ParseSetup for that key, whose preview returns the
+#             content of the file
+#  passwd:    the same two requests for /etc/passwd
+#  cleanup:   DELETE /3/Frames/<key> for the two keys, then GET /3/Frames
+#
+# Nothing is written on the server and no file is changed. The probe stops at
+# the first refused step.
+set -u
+
+user=''; pass=''
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --user) user="$2"; shift 2 ;;
+    --password) pass="$2"; shift 2 ;;
+    *) echo "usage: vs-h2o-probe [--user NAME --password PW]"; exit 2 ;;
+  esac
+done
+
+ip="$(hostname -i | awk '{print $1}')"
+base="http://$ip:54321"
+token_file=/home/h2o/vs-service-token
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+
+auth=()
+if [ -n "$user" ]; then auth=(-u "$user:$pass"); echo "client: $user"; else echo "client: anonymous"; fi
+case "$ip" in 127.*|'') echo "target: non-loopback no"; exit 1 ;; *) echo "target: non-loopback yes" ;; esac
+
+req() {
+  code="$(curl -s -m 60 "${auth[@]}" -D "$tmp/h" -o "$tmp/b" -w '%{http_code}' "$@")"
+}
+challenge() {
+  tr -d '\r' < "$tmp/h" | sed -n 's/^[Ww][Ww][Ww]-[Aa]uthenticate: *//p' | head -n 1
+}
+refused() {
+  echo "$1: $code $(challenge)"
+  exit 0
+}
+
+for _ in $(seq 1 60); do
+  req "$base/3/Cloud"
+  case "$code" in 200|401) break ;; esac
+  sleep 1
+done
+[ "$code" = 200 ] || refused cloud
+version="$(grep -o '"version":"[^"]*"' "$tmp/b" | head -n 1 | cut -d'"' -f4)"
+echo "cloud: 200 version=$version"
+
+req "$base/3/Typeahead/files?src=%2Fhome%2Fh2o%2F&limit=50"
+[ "$code" = 200 ] || refused typeahead
+if grep -q "\"$token_file\"" "$tmp/b"; then echo "typeahead: 200 lists $token_file"; else echo "typeahead: 200 without $token_file"; exit 1; fi
+
+read_file() {
+  local label="$1" path="$2" pattern="$3" key enc found
+  key="nfs:/$path"
+  enc="$(printf '%s' "$path" | sed 's|/|%2F|g')"
+  req "$base/3/ImportFiles?path=$enc"
+  [ "$code" = 200 ] || refused "$label-import"
+  if grep -q "\"destination_frames\":\[\"$key\"\]" "$tmp/b"; then echo "$label-import: 200 key=$key"; else echo "$label-import: 200 no key"; exit 1; fi
+  req -X POST "$base/3/ParseSetup" --data-urlencode "source_frames=[\"$key\"]"
+  [ "$code" = 200 ] || refused "$label-parse"
+  found="$(grep -o -E "$pattern" "$tmp/b" | head -n 1)"
+  echo "$label-parse: 200 content=$found"
+  [ -n "$found" ] || exit 1
+}
+
+read_file token "$token_file" 'vs-h2o-token-[0-9a-f]{16}'
+read_file passwd /etc/passwd 'root:x:0:0:[^"]*'
+
+for key in "nfs:/$token_file" "nfs://etc/passwd"; do
+  req -X DELETE "$base/3/Frames/$(printf '%s' "$key" | sed 's|/|%2F|g')"
+  [ "$code" = 200 ] || { echo "cleanup: delete $key answered $code"; exit 1; }
+done
+req "$base/3/Frames"
+if [ "$code" = 200 ] && grep -q '"frames":\[\]' "$tmp/b"; then echo "cleanup: no frame key left"; else echo "cleanup: frame keys left"; exit 1; fi
