@@ -1,0 +1,124 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: filebrowser-default-login
+  summary: >-
+    File Browser whose administrator still has the password the server gives
+    it on first start. Releases up to 2.32.0 create the first user as
+    admin / admin when they find no database; from 2.32.1 on a random password
+    is generated and logged instead. Anyone who reaches the web port posts the
+    well-known pair to /api/login and gets an administrator token: every file
+    under the served directory can be read, written and deleted, users and
+    settings can be changed, and because this release leaves the command
+    runner enabled the administrator can allow itself a command and run it as
+    the server's user (CWE-1392). The patched state is the same image with
+    the first user's password set to a long random one at first start,
+    nothing else. Verified benignly by reading a marker file from the served
+    directory and by creating, reading back and deleting one small file.
+  vuln_refs: [VS-MISCONF-FILEBROWSER-DEFAULT-LOGIN]
+  cwe: [CWE-1392]
+  severity: critical
+  class: [misconfig, default-login]
+  tags: [filebrowser, go, file-manager, default-credentials, rce, misconfiguration, config-axis, multi-arch]
+  references:
+    - https://github.com/filebrowser/filebrowser/blob/v2.32.0/cmd/root.go
+    - https://github.com/filebrowser/filebrowser/pull/3675
+    - https://github.com/filebrowser/filebrowser/releases/tag/v2.32.1
+    - https://filebrowser.org/cli/filebrowser
+    - https://filebrowser.org/cli/filebrowser-users-update
+    - https://hub.docker.com/r/filebrowser/filebrowser
+    - https://cwe.mitre.org/data/definitions/1392.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: custom-only
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+requires:
+  arch: [amd64, arm64]
+
+base:
+  kind: image
+  image: filebrowser/filebrowser:v2.32.0
+  digest: sha256:593478e3c24c5ea9f5d7478dc549965b7bc7030707291006ce8d0b6162d3454b
+
+service:
+  ports:
+    - { container: 80, protocol: http }
+  healthcheck:
+    http: { path: /health, status: 200 }
+    timeout: 60s
+
+states:
+  vulnerable:
+    overlay:
+      - { src: files/common/vs-marker.txt, dest: /srv/vs-marker.txt, mode: "0644" }
+      - { src: files/common/vs-login-probe.sh, dest: /opt/vulnsuite/vs-login-probe.sh, mode: "0755" }
+    verify:
+      - http:
+          path: /
+          status: 200
+          body_matches: '"AuthMethod":"json"[^<]*"EnableExec":true[^<]*"NoAuth":false[^<]*"Version":"2\.32\.0"'
+      - http:
+          path: /api/raw/vs-marker.txt
+          status: 401
+          body_absent: vs-marker-5c81e0a47d2b
+      - http:
+          method: POST
+          path: /api/login
+          headers: { Content-Type: application/json }
+          body: '{"username":"admin","password":"vs-wrong","recaptcha":""}'
+          status: 403
+          body_matches: '^403 Forbidden\s*$'
+      - http:
+          method: POST
+          path: /api/login
+          headers: { Content-Type: application/json }
+          body: '{"username":"admin","password":"admin","recaptcha":""}'
+          status: 200
+          body_matches: '^eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$'
+      - exec:
+          run: /opt/vulnsuite/vs-login-probe.sh
+          expect_exit: 0
+          timeout: 60
+          stdout_matches: '^target: non-loopback yes\nno token: raw=401\nadmin wrong password: login=403\nadmin default password: login=200 users/1=200 \[admin admin=true execute=true\] resources=200 \[vs-marker\.txt\] raw=200 \[vs-marker-5c81e0a47d2b\]\nadmin default password: create=200 readback=200 \[vs-probe-write\] delete=204 after=404\n$'
+  patched:
+    overlay:
+      - { src: files/common/vs-marker.txt, dest: /srv/vs-marker.txt, mode: "0644" }
+      - { src: files/common/vs-login-probe.sh, dest: /opt/vulnsuite/vs-login-probe.sh, mode: "0755" }
+    environment:
+      FB_PASSWORD: "$2a$10$TQHm5/qYJrVe0NGqGazVReI5nNh83kf0m12DfnH1wbOYpxlpWZOya"
+    verify:
+      - http:
+          path: /
+          status: 200
+          body_matches: '"AuthMethod":"json"[^<]*"EnableExec":true[^<]*"NoAuth":false[^<]*"Version":"2\.32\.0"'
+      - http:
+          path: /api/raw/vs-marker.txt
+          status: 401
+          body_absent: vs-marker-5c81e0a47d2b
+      - http:
+          method: POST
+          path: /api/login
+          headers: { Content-Type: application/json }
+          body: '{"username":"admin","password":"admin","recaptcha":""}'
+          status: 403
+          body_matches: '^403 Forbidden\s*$'
+          body_absent: eyJ
+      - http:
+          method: POST
+          path: /api/login
+          headers: { Content-Type: application/json }
+          body: '{"username":"admin","password":"Vs-4kT9wQ2mZx7Hc5Rb8Ln3J","recaptcha":""}'
+          status: 200
+          body_matches: '^eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$'
+      - exec:
+          run: /opt/vulnsuite/vs-login-probe.sh Vs-4kT9wQ2mZx7Hc5Rb8Ln3J
+          expect_exit: 0
+          timeout: 60
+          stdout_matches: '^target: non-loopback yes\nno token: raw=401\nadmin wrong password: login=403\nadmin default password: login=403 \[403 Forbidden\] raw=401\nadmin configured password: login=200 users/1=200 \[admin admin=true execute=true\] resources=200 \[vs-marker\.txt\] raw=200 \[vs-marker-5c81e0a47d2b\]\n$'
