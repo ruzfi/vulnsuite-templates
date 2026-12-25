@@ -1,0 +1,97 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: vsftpd-anonymous-access
+  summary: >-
+    A vsftpd server with "anonymous_enable=YES" lets any client that can reach
+    TCP port 21 log in as "anonymous" with any password and list and download
+    every file under the anonymous root, with no account. Verified benignly by
+    logging in anonymously and reading a canary file.
+  vuln_refs: [VS-MISCONF-VSFTPD-ANON-LOGIN]
+  cwe: [CWE-284, CWE-306]
+  severity: medium
+  class: [misconfig]
+  tags: [vsftpd, ftp, anonymous, unauth, file-read, misconfiguration, config-axis]
+  references:
+    - https://security.appspot.com/vsftpd/vsftpd_conf.html
+    - https://datatracker.ietf.org/doc/html/rfc2577
+    - https://cwe.mitre.org/data/definitions/306.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:ftp-anonymous-login", "nmap:ftp-anon"]
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: build
+  context: src
+  dockerfile: Dockerfile
+
+service:
+  ports:
+    - { container: 21, protocol: ftp }
+  healthcheck:
+    tcp: { port: 21 }
+    timeout: 60s
+
+states:
+  vulnerable:
+    verify:
+      - net:
+          port: 21
+          timeout: 15
+          steps:
+            - expect: "^220 \\(vsFTPd "
+            - send: "USER anonymous\r\n"
+              expect: "^331 "
+            - send: "PASS vs-probe@example.invalid\r\n"
+              expect: "^230 "
+            - send: "SIZE pub/vs-canary.txt\r\n"
+              expect: "^213 35\\s*$"
+            - send: "QUIT\r\n"
+              expect: "^221 "
+      - exec:
+          run: "vs-ftp-probe"
+          expect_exit: 0
+          stdout_matches: '^list: vs-canary\.txt\nread: vs-canary-9b3e7f14 ftp pub content\n?$'
+          timeout: 30
+      - exec:
+          run: "VS_FTP_PASSWORD=vs-Ftp-4e82c1 vs-ftp-probe vsuser"
+          expect_exit: 0
+          stdout_matches: '^list: vs-canary\.txt\nread: vs-canary-9b3e7f14 ftp pub content\n?$'
+          timeout: 30
+  patched:
+    overlay:
+      - { src: files/patched/vsftpd.conf, dest: vsftpd.conf }
+    verify:
+      - net:
+          port: 21
+          timeout: 15
+          steps:
+            - expect: "^220 \\(vsFTPd "
+            - send: "USER anonymous\r\n"
+              expect: "^331 "
+            - send: "PASS vs-probe@example.invalid\r\n"
+              expect: "^530 Login incorrect"
+              expect_absent: "^230 "
+            - send: "SIZE pub/vs-canary.txt\r\n"
+              expect: "^530 Please login with USER and PASS"
+              expect_absent: "^213 "
+            - send: "QUIT\r\n"
+              expect: "^221 "
+      - exec:
+          run: "vs-ftp-probe"
+          expect_exit: 0
+          stdout_matches: '^list: denied \(Access denied: 530\)\nread: denied \(Access denied: 530\)\n?$'
+          timeout: 30
+      - exec:
+          run: "VS_FTP_PASSWORD=vs-Ftp-4e82c1 vs-ftp-probe vsuser"
+          expect_exit: 0
+          stdout_matches: '^list: vs-canary\.txt\nread: vs-canary-9b3e7f14 ftp pub content\n?$'
+          timeout: 30
