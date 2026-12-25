@@ -1,0 +1,193 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: zabbix-default-login
+  summary: >-
+    Zabbix 7.0 LTS frontend whose built-in Admin account still has the
+    password every installation ships with, Admin / zabbix. The account has
+    the Super admin role, and neither the web interface nor the API asks for
+    a new password on first use. Anyone who reaches the frontend is therefore
+    the monitoring administrator: every host, its inventory and stored
+    credentials, users and API tokens, and the scripts and remote commands
+    that Zabbix server and its agents execute (CWE-1392). The patched state
+    is the same stack with that password changed once through user.update,
+    nothing else. Verified benignly by reading the account's role and the
+    authentication settings and by creating and deleting one global macro.
+  vuln_refs: [VS-MISCONF-ZABBIX-DEFAULT-LOGIN]
+  cwe: [CWE-1392]
+  severity: high
+  class: [misconfig, default-login]
+  tags: [zabbix, php, monitoring, default-credentials, misconfiguration, config-axis, needs-db, multi-arch]
+  references:
+    - https://www.zabbix.com/documentation/7.0/en/manual/quickstart/login
+    - https://www.zabbix.com/documentation/7.0/en/manual/installation/requirements/best_practices
+    - https://www.zabbix.com/documentation/7.0/en/manual/api/reference/user/update
+    - https://hub.docker.com/r/zabbix/zabbix-web-nginx-mysql
+    - https://cwe.mitre.org/data/definitions/1392.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:zabbix-default-login"]
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+requires:
+  arch: [amd64, arm64]
+
+base:
+  kind: image
+  image: zabbix/zabbix-web-nginx-mysql:alpine-7.0.33
+  digest: sha256:769348906fcb41f92b0ac217a213c98b7832a51e7a93e6c60733702ff73f8a3b
+
+service:
+  ports:
+    - { container: 8080, protocol: http }
+  environment:
+    DB_SERVER_HOST: db
+    MYSQL_DATABASE: zabbix
+    MYSQL_USER: zabbix
+    MYSQL_PASSWORD: vs-db-zabbix
+    ZBX_SERVER_HOST: zabbix-server
+    PHP_TZ: UTC
+  sidecars:
+    - name: db
+      image: mysql:8.0
+      digest: sha256:7dcddc01f13bab2f15cde676d44d01f61fc9f99fe7785e86196dfc07d358ae2b
+      command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_bin", "--skip-log-bin", "--innodb-flush-log-at-trx-commit=0", "--innodb-doublewrite=OFF"]
+      environment:
+        MYSQL_DATABASE: zabbix
+        MYSQL_USER: zabbix
+        MYSQL_PASSWORD: vs-db-zabbix
+        MYSQL_ROOT_PASSWORD: vs-root-zabbix
+    - name: zabbix-server
+      image: zabbix/zabbix-server-mysql:alpine-7.0.33
+      digest: sha256:af881b69386786de34ccec5208ab19a82a5c0307e0040b260e33684bc59167db
+      environment:
+        DB_SERVER_HOST: db
+        MYSQL_DATABASE: zabbix
+        MYSQL_USER: zabbix
+        MYSQL_PASSWORD: vs-db-zabbix
+        MYSQL_ROOT_PASSWORD: vs-root-zabbix
+  healthcheck:
+    http: { path: /favicon.ico, status: 200 }
+    timeout: 120s
+
+states:
+  vulnerable:
+    overlay:
+      - { src: files/common/vs-wait.sh, dest: /opt/vulnsuite/vs-wait.sh }
+      - { src: files/common/vs-seed.sh, dest: /opt/vulnsuite/vs-seed.sh }
+      - { src: files/common/vs-login-probe.sh, dest: /opt/vulnsuite/vs-login-probe.sh }
+    seed:
+      - run: "sh /opt/vulnsuite/vs-wait.sh"
+      - run: "sh /opt/vulnsuite/vs-wait.sh"
+      - run: "sh /opt/vulnsuite/vs-wait.sh"
+      - run: "sh /opt/vulnsuite/vs-wait.sh"
+      - run: "sh /opt/vulnsuite/vs-wait.sh"
+      - run: "sh /opt/vulnsuite/vs-wait.sh"
+      - run: "sh /opt/vulnsuite/vs-wait.sh"
+      - run: "sh /opt/vulnsuite/vs-wait.sh"
+      - run: "sh /opt/vulnsuite/vs-seed.sh"
+    verify:
+      - http:
+          method: POST
+          path: /api_jsonrpc.php
+          headers: { Content-Type: application/json-rpc }
+          body: '{"jsonrpc":"2.0","method":"apiinfo.version","params":[],"id":1}'
+          status: 200
+          body_matches: '"result":"7\.0\.33"'
+      - http:
+          method: POST
+          path: /api_jsonrpc.php
+          headers: { Content-Type: application/json-rpc }
+          body: '{"jsonrpc":"2.0","method":"user.login","params":{"username":"Admin","password":"vs-wrong"},"id":1}'
+          status: 200
+          body_matches: '"error":\{"code":-32500,[^{}]*"data":"Incorrect user name or password or account is temporarily blocked\."'
+          body_absent: '"result"'
+      - http:
+          method: POST
+          path: /api_jsonrpc.php
+          headers: { Content-Type: application/json-rpc }
+          body: '{"jsonrpc":"2.0","method":"user.login","params":{"username":"Admin","password":"zabbix"},"id":1}'
+          status: 200
+          body_matches: '^\{"jsonrpc":"2\.0","result":"[0-9a-f]{32}","id":1\}$'
+      - http:
+          method: POST
+          path: /index.php
+          headers: { Content-Type: application/x-www-form-urlencoded }
+          body: "name=Admin&password=zabbix&enter=Sign+in"
+          status: 302
+          header_matches: { Set-Cookie: 'zbx_session=[A-Za-z0-9%]{40,}' }
+      - exec:
+          run: "sh /opt/vulnsuite/vs-login-probe.sh zabbix"
+          expect_exit: 0
+          stdout_matches: '(?m)^login: accepted\nrole: Admin = Super admin role \(type 3\)\nauthentication settings: readable\nglobal macro: created\nglobal macro: deleted\nglobal macro: none left$'
+          timeout: 60
+  patched:
+    overlay:
+      - { src: files/common/vs-wait.sh, dest: /opt/vulnsuite/vs-wait.sh }
+      - { src: files/common/vs-seed.sh, dest: /opt/vulnsuite/vs-seed.sh }
+      - { src: files/common/vs-login-probe.sh, dest: /opt/vulnsuite/vs-login-probe.sh }
+    seed:
+      - run: "sh /opt/vulnsuite/vs-wait.sh"
+      - run: "sh /opt/vulnsuite/vs-wait.sh"
+      - run: "sh /opt/vulnsuite/vs-wait.sh"
+      - run: "sh /opt/vulnsuite/vs-wait.sh"
+      - run: "sh /opt/vulnsuite/vs-wait.sh"
+      - run: "sh /opt/vulnsuite/vs-wait.sh"
+      - run: "sh /opt/vulnsuite/vs-wait.sh"
+      - run: "sh /opt/vulnsuite/vs-wait.sh"
+      - run: "sh /opt/vulnsuite/vs-seed.sh change-password"
+    verify:
+      - http:
+          method: POST
+          path: /api_jsonrpc.php
+          headers: { Content-Type: application/json-rpc }
+          body: '{"jsonrpc":"2.0","method":"apiinfo.version","params":[],"id":1}'
+          status: 200
+          body_matches: '"result":"7\.0\.33"'
+      - http:
+          method: POST
+          path: /api_jsonrpc.php
+          headers: { Content-Type: application/json-rpc }
+          body: '{"jsonrpc":"2.0","method":"user.login","params":{"username":"Admin","password":"Vs-7kR2pW9xQm4Zt6Hc8Jd3"},"id":1}'
+          status: 200
+          body_matches: '^\{"jsonrpc":"2\.0","result":"[0-9a-f]{32}","id":1\}$'
+      - http:
+          method: POST
+          path: /api_jsonrpc.php
+          headers: { Content-Type: application/json-rpc }
+          body: '{"jsonrpc":"2.0","method":"user.login","params":{"username":"Admin","password":"zabbix"},"id":1}'
+          status: 200
+          body_matches: '"error":\{"code":-32500,[^{}]*"data":"Incorrect user name or password or account is temporarily blocked\."'
+          body_absent: '"result"'
+      - http:
+          method: POST
+          path: /index.php
+          headers: { Content-Type: application/x-www-form-urlencoded }
+          body: "name=Admin&password=zabbix&enter=Sign+in"
+          status: 200
+          header_absent: [Location]
+          body_matches: 'Incorrect user name or password or account is temporarily blocked\.'
+      - exec:
+          run: "sh /opt/vulnsuite/vs-login-probe.sh zabbix"
+          expect_exit: 0
+          stdout_matches: '^login: rejected \(Incorrect user name or password or account is temporarily blocked\.\)\n?$'
+          timeout: 60
+      - http:
+          method: POST
+          path: /index.php
+          headers: { Content-Type: application/x-www-form-urlencoded }
+          body: "name=Admin&password=Vs-7kR2pW9xQm4Zt6Hc8Jd3&enter=Sign+in"
+          status: 302
+          header_matches: { Set-Cookie: 'zbx_session=[A-Za-z0-9%]{40,}' }
+      - exec:
+          run: "sh /opt/vulnsuite/vs-login-probe.sh Vs-7kR2pW9xQm4Zt6Hc8Jd3"
+          expect_exit: 0
+          stdout_matches: '(?m)^login: accepted\nrole: Admin = Super admin role \(type 3\)\nauthentication settings: readable\nglobal macro: created\nglobal macro: deleted\nglobal macro: none left$'
+          timeout: 60
