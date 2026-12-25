@@ -1,0 +1,5 @@
+CREATE TABLE orders (
+  id INT PRIMARY KEY,
+  item VARCHAR(64) NOT NULL,
+  channel VARCHAR(64) NOT NULL
+);
