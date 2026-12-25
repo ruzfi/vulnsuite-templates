@@ -1,0 +1,184 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: kanboard-default-login
+  summary: >-
+    Kanboard whose built-in administrator still has the password every
+    installation is created with, admin / admin. The first request makes the
+    database with that account in it, and neither the login form nor the API
+    asks for a new password on first use. Anyone who reaches the web port is
+    therefore the application administrator: every project, task and attached
+    file, the users and their roles, the application settings, a download of
+    the whole database, and the JSON-RPC API with the same pair (CWE-1392).
+    The patched state is the same image with that password changed once
+    through the account's own password form, nothing else. Verified benignly
+    by reading the account's role, the user list and the settings page and by
+    creating, reading back and removing one empty project.
+  vuln_refs: [VS-MISCONF-KANBOARD-DEFAULT-LOGIN]
+  cwe: [CWE-1392]
+  severity: high
+  class: [misconfig, default-login]
+  tags: [kanboard, php, project-management, default-credentials, misconfiguration, config-axis, multi-arch]
+  references:
+    - https://docs.kanboard.org/v1/admin/installation/
+    - https://docs.kanboard.org/v1/admin/docker/
+    - https://docs.kanboard.org/v1/api/authentication/
+    - https://docs.kanboard.org/v1/admin/config/
+    - https://hub.docker.com/r/kanboard/kanboard
+    - https://cwe.mitre.org/data/definitions/1392.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: custom-only
+  detected_by: ["nuclei:kanboard-default-login"]
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+requires:
+  arch: [amd64, arm64]
+
+base:
+  kind: image
+  image: kanboard/kanboard:v1.2.60
+  digest: sha256:b6f8947d588fdb71e2bd7bca22cd9f07ca8b04366265fa20b81ca41b2cd628ce
+
+service:
+  ports:
+    - { container: 80, protocol: http }
+  healthcheck:
+    http: { path: /healthcheck.php, status: 200 }
+    timeout: 60s
+
+states:
+  vulnerable:
+    overlay:
+      - { src: files/common/vs-seed.sh, dest: /opt/vulnsuite/vs-seed.sh }
+      - { src: files/common/vs-login-probe.sh, dest: /opt/vulnsuite/vs-login-probe.sh }
+    seed:
+      - run: "sh /opt/vulnsuite/vs-seed.sh"
+    verify:
+      - http:
+          path: /login
+          status: 200
+          body_matches: 'name="username"[\s\S]*name="password"'
+      - http:
+          path: /settings
+          status: 302
+          header_matches: { Location: '/login$' }
+          body_absent: Application version
+      - http:
+          method: POST
+          path: /jsonrpc.php
+          headers: { Content-Type: application/json }
+          body: '{"jsonrpc":"2.0","method":"getMe","id":1}'
+          status: 401
+          body_matches: '"error":\{"code":401,"message":"Unauthorized"\}'
+          body_absent: app-admin
+      - http:
+          method: POST
+          path: /jsonrpc.php
+          headers:
+            Authorization: "Basic YWRtaW46dnMtd3Jvbmc="
+            Content-Type: application/json
+          body: '{"jsonrpc":"2.0","method":"getMe","id":1}'
+          status: 401
+          body_matches: '"error":\{"code":401,"message":"Unauthorized"\}'
+          body_absent: app-admin
+      - http:
+          method: POST
+          path: /jsonrpc.php
+          headers:
+            Authorization: "Basic YWRtaW46YWRtaW4="
+            Content-Type: application/json
+          body: '{"jsonrpc":"2.0","method":"getMe","id":1}'
+          status: 200
+          body_matches: '"result":\{"id":1,"username":"admin",[^{}]*"role":"app-admin","is_active":1'
+      - http:
+          method: POST
+          path: /jsonrpc.php
+          headers:
+            Authorization: "Basic YWRtaW46YWRtaW4="
+            Content-Type: application/json
+          body: '{"jsonrpc":"2.0","method":"getVersion","id":1}'
+          status: 200
+          body_matches: '^\{"jsonrpc":"2\.0","result":"v1\.2\.60","id":1\}$'
+      - http:
+          method: POST
+          path: /jsonrpc.php
+          headers:
+            Authorization: "Basic YWRtaW46YWRtaW4="
+            Content-Type: application/json
+          body: '{"jsonrpc":"2.0","method":"getAllUsers","id":1}'
+          status: 200
+          body_matches: '"result":\[\{"id":1,"username":"admin","is_admin":1,[^{}]*"role":"app-admin","is_active":1[^{}]*\}\]'
+      - exec:
+          run: "sh /opt/vulnsuite/vs-login-probe.sh admin"
+          expect_exit: 0
+          timeout: 60
+          stdout_matches: '^target: non-loopback yes\nform login: 302 /dashboard\nsettings: 200 \[Application version: v1\.2\.60\] \[Database driver: sqlite\]\nusers: 200 \[admin Administrator\]\nproject: created \["name":"vs-probe"\] removed \["result":true\] after \["result":false\]\n$'
+  patched:
+    overlay:
+      - { src: files/common/vs-seed.sh, dest: /opt/vulnsuite/vs-seed.sh }
+      - { src: files/common/vs-login-probe.sh, dest: /opt/vulnsuite/vs-login-probe.sh }
+    seed:
+      - run: "sh /opt/vulnsuite/vs-seed.sh change-password"
+    verify:
+      - http:
+          path: /login
+          status: 200
+          body_matches: 'name="username"[\s\S]*name="password"'
+      - http:
+          path: /settings
+          status: 302
+          header_matches: { Location: '/login$' }
+          body_absent: Application version
+      - http:
+          method: POST
+          path: /jsonrpc.php
+          headers: { Content-Type: application/json }
+          body: '{"jsonrpc":"2.0","method":"getMe","id":1}'
+          status: 401
+          body_matches: '"error":\{"code":401,"message":"Unauthorized"\}'
+          body_absent: app-admin
+      - http:
+          method: POST
+          path: /jsonrpc.php
+          headers:
+            Authorization: "Basic YWRtaW46YWRtaW4="
+            Content-Type: application/json
+          body: '{"jsonrpc":"2.0","method":"getMe","id":1}'
+          status: 401
+          body_matches: '"error":\{"code":401,"message":"Unauthorized"\}'
+          body_absent: app-admin
+      - exec:
+          run: "sh /opt/vulnsuite/vs-login-probe.sh admin"
+          expect_exit: 0
+          timeout: 60
+          stdout_matches: '^target: non-loopback yes\nform login: 200 \[Bad username or password\] settings=302\n$'
+      - http:
+          method: POST
+          path: /jsonrpc.php
+          headers:
+            Authorization: "Basic YWRtaW46VnMtOWhUM21LN3FYdzJMcDVOYzhSejQ="
+            Content-Type: application/json
+          body: '{"jsonrpc":"2.0","method":"getMe","id":1}'
+          status: 200
+          body_matches: '"result":\{"id":1,"username":"admin",[^{}]*"role":"app-admin","is_active":1'
+      - http:
+          method: POST
+          path: /jsonrpc.php
+          headers:
+            Authorization: "Basic YWRtaW46VnMtOWhUM21LN3FYdzJMcDVOYzhSejQ="
+            Content-Type: application/json
+          body: '{"jsonrpc":"2.0","method":"getVersion","id":1}'
+          status: 200
+          body_matches: '^\{"jsonrpc":"2\.0","result":"v1\.2\.60","id":1\}$'
+      - exec:
+          run: "sh /opt/vulnsuite/vs-login-probe.sh Vs-9hT3mK7qXw2Lp5Nc8Rz4"
+          expect_exit: 0
+          timeout: 60
+          stdout_matches: '^target: non-loopback yes\nform login: 302 /dashboard\nsettings: 200 \[Application version: v1\.2\.60\] \[Database driver: sqlite\]\nusers: 200 \[admin Administrator\]\nproject: created \["name":"vs-probe"\] removed \["result":true\] after \["result":false\]\n$'
