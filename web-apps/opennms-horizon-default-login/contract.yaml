@@ -1,0 +1,173 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: opennms-horizon-default-login
+  summary: >-
+    OpenNMS Horizon 36.0.6 from the official image, whose built-in
+    administrator still has the password every installation ships with,
+    admin / admin. The web interface shows a change-password page after that
+    login, but it can be skipped and the session is already the
+    administrator; the REST API never asks and takes the pair as basic
+    authentication on every route. Anyone who reaches port 8980 is therefore
+    the monitoring administrator: every node with its inventory, the SNMP
+    communities and other credentials used for collection, users and their
+    password hashes, provisioning, and the notification and script settings
+    the server acts on (CWE-1392). The patched state is the same image with
+    that password changed once through the users REST resource, nothing
+    else. Verified benignly by reading the server information, the own
+    account and the user list; nothing is created or changed.
+  vuln_refs: [VS-MISCONF-OPENNMS-HORIZON-DEFAULT-LOGIN]
+  cwe: [CWE-1392]
+  severity: high
+  class: [misconfig, default-login]
+  tags: [opennms, horizon, java, monitoring, network-monitoring, default-credentials, misconfiguration, config-axis, needs-db, multi-arch, heavy]
+  references:
+    - https://github.com/OpenNMS/opennms/blob/opennms-36.0.6-1/docs/modules/operation/pages/quick-start/users.adoc
+    - https://github.com/OpenNMS/opennms/blob/opennms-36.0.6-1/opennms-base-assembly/src/main/filtered/etc/users.xml
+    - https://github.com/OpenNMS/opennms/blob/opennms-36.0.6-1/opennms-webapp/src/main/webapp/account/selfService/passwordGate.jsp
+    - https://github.com/OpenNMS/opennms/blob/opennms-36.0.6-1/docs/modules/development/pages/rest/users.adoc
+    - https://hub.docker.com/r/opennms/horizon
+    - https://cwe.mitre.org/data/definitions/1392.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: custom-only
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+requires:
+  arch: [amd64, arm64]
+
+base:
+  kind: image
+  image: opennms/horizon:36.0.6
+  digest: sha256:2ced54a977c084747c03f80bf97744b1c8799504459410edd26dbb41ae281a94
+
+service:
+  ports:
+    - { container: 8980, protocol: http }
+  command: ["-s"]
+  environment:
+    POSTGRES_HOST: db
+    POSTGRES_PORT: "5432"
+    POSTGRES_USER: postgres
+    POSTGRES_PASSWORD: vs-pg-opennms
+    OPENNMS_DBNAME: opennms
+    OPENNMS_DBUSER: opennms
+    OPENNMS_DBPASS: vs-db-opennms
+  sidecars:
+    - name: db
+      image: postgres:16-alpine
+      digest: sha256:1d5b02d3a9941fbd52437db4107f8c52d6297dac553ca1e5c299ebb3756b4857
+      environment:
+        POSTGRES_USER: postgres
+        POSTGRES_PASSWORD: vs-pg-opennms
+  healthcheck:
+    http: { path: /opennms/login.jsp, status: 200 }
+    timeout: 600s
+
+states:
+  vulnerable:
+    overlay:
+      - { src: files/common/vs-seed.sh, dest: /opt/vulnsuite/vs-seed.sh }
+      - { src: files/common/vs-login.sh, dest: /opt/vulnsuite/vs-login.sh }
+    seed:
+      - run: "sh /opt/vulnsuite/vs-seed.sh"
+    verify:
+      - http:
+          path: /opennms/rest/info
+          headers: { Accept: application/json }
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic realm="OpenNMS Realm"$' }
+          body_absent: displayVersion
+      - http:
+          path: /opennms/rest/info
+          headers: { Accept: application/json, Authorization: "Basic YWRtaW46dnMtd3Jvbmc=" }
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic realm="OpenNMS Realm"$' }
+          body_absent: displayVersion
+      - http:
+          path: /opennms/rest/info
+          headers: { Accept: application/json, Authorization: "Basic YWRtaW46YWRtaW4=" }
+          status: 200
+          body_matches: '^\{"displayVersion":"36\.0\.6","version":"36\.0\.6","packageName":"opennms","packageDescription":"OpenNMS",'
+      - http:
+          path: /opennms/rest/whoami
+          headers: { Accept: application/json, Authorization: "Basic YWRtaW46YWRtaW4=" }
+          status: 200
+          body_matches: '^\{"internal":true,"roles":\["ROLE_USER","ROLE_ADMIN"\],"fullName":"Administrator","id":"admin"\}$'
+      - http:
+          path: /opennms/rest/users
+          headers: { Accept: application/json, Authorization: "Basic YWRtaW46YWRtaW4=" }
+          status: 200
+          body_matches: '"user":\[\{"user-id":"admin","full-name":"Administrator",[^{}]*"password":"[A-Za-z0-9+/]{64}","passwordSalt":true,[^{}]*"role":\["ROLE_ADMIN"\]\}'
+      - exec:
+          run: "sh /opt/vulnsuite/vs-login.sh vs-wrong"
+          expect_exit: 0
+          stdout_matches: '^login: 302 /opennms/login\.jsp\?login_error=1\nwhoami: \{[^\n]*"message":"Unauthorized"[^\n]*"status":"401"[^\n]*\} \[401\]\nadmin page: 302\nuser list: \[401\]\n?$'
+          timeout: 60
+      - exec:
+          run: "sh /opt/vulnsuite/vs-login.sh admin"
+          expect_exit: 0
+          stdout_matches: '^login: 302 /opennms/account/selfService/passwordGate\.jsp\nwhoami: \{"internal":true,"roles":\["ROLE_USER","ROLE_ADMIN"\],"fullName":"Administrator","id":"admin"\} \[200\]\nadmin page: 200\nuser list: "user-id":"admin" "user-id":"rtc" \[200\]\n?$'
+          timeout: 60
+  patched:
+    overlay:
+      - { src: files/common/vs-seed.sh, dest: /opt/vulnsuite/vs-seed.sh }
+      - { src: files/common/vs-login.sh, dest: /opt/vulnsuite/vs-login.sh }
+    seed:
+      - run: "sh /opt/vulnsuite/vs-seed.sh change-password"
+    verify:
+      - http:
+          path: /opennms/rest/info
+          headers: { Accept: application/json }
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic realm="OpenNMS Realm"$' }
+          body_absent: displayVersion
+      - http:
+          path: /opennms/rest/info
+          headers: { Accept: application/json, Authorization: "Basic YWRtaW46VnMtNm5SM3dUOHFLNXpMbTJIeA==" }
+          status: 200
+          body_matches: '^\{"displayVersion":"36\.0\.6","version":"36\.0\.6","packageName":"opennms","packageDescription":"OpenNMS",'
+      - http:
+          path: /opennms/rest/info
+          headers: { Accept: application/json, Authorization: "Basic YWRtaW46YWRtaW4=" }
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic realm="OpenNMS Realm"$' }
+          body_absent: displayVersion
+      - http:
+          path: /opennms/rest/whoami
+          headers: { Accept: application/json, Authorization: "Basic YWRtaW46YWRtaW4=" }
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic realm="OpenNMS Realm"$' }
+          body_absent: ROLE_ADMIN
+      - http:
+          path: /opennms/rest/users
+          headers: { Accept: application/json, Authorization: "Basic YWRtaW46YWRtaW4=" }
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic realm="OpenNMS Realm"$' }
+          body_absent: user-id
+      - exec:
+          run: "sh /opt/vulnsuite/vs-login.sh admin"
+          expect_exit: 0
+          stdout_matches: '^login: 302 /opennms/login\.jsp\?login_error=1\nwhoami: \{[^\n]*"message":"Unauthorized"[^\n]*"status":"401"[^\n]*\} \[401\]\nadmin page: 302\nuser list: \[401\]\n?$'
+          timeout: 60
+      - http:
+          path: /opennms/rest/whoami
+          headers: { Accept: application/json, Authorization: "Basic YWRtaW46VnMtNm5SM3dUOHFLNXpMbTJIeA==" }
+          status: 200
+          body_matches: '^\{"internal":true,"roles":\["ROLE_USER","ROLE_ADMIN"\],"fullName":"Administrator","id":"admin"\}$'
+      - http:
+          path: /opennms/rest/users
+          headers: { Accept: application/json, Authorization: "Basic YWRtaW46VnMtNm5SM3dUOHFLNXpMbTJIeA==" }
+          status: 200
+          body_matches: '"user":\[\{"user-id":"admin","full-name":"Administrator",[^{}]*"password":"[A-Za-z0-9+/]{64}","passwordSalt":true,[^{}]*"role":\["ROLE_ADMIN"\]\}'
+      - exec:
+          run: "sh /opt/vulnsuite/vs-login.sh Vs-6nR3wT8qK5zLm2Hx"
+          expect_exit: 0
+          stdout_matches: '^login: 302 /opennms/index\.jsp\nwhoami: \{"internal":true,"roles":\["ROLE_USER","ROLE_ADMIN"\],"fullName":"Administrator","id":"admin"\} \[200\]\nadmin page: 200\nuser list: "user-id":"admin" "user-id":"rtc" \[200\]\n?$'
+          timeout: 60
