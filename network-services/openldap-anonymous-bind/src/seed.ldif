@@ -1,0 +1,48 @@
+dn: dc=example,dc=org
+objectClass: top
+objectClass: dcObject
+objectClass: organization
+o: Example Org
+dc: example
+
+dn: ou=people,dc=example,dc=org
+objectClass: organizationalUnit
+ou: people
+
+dn: ou=services,dc=example,dc=org
+objectClass: organizationalUnit
+ou: services
+
+dn: uid=amara.okafor,ou=people,dc=example,dc=org
+objectClass: inetOrgPerson
+uid: amara.okafor
+cn: Amara Okafor
+sn: Okafor
+mail: amara.okafor@example.org
+telephoneNumber: +1 555 0101
+employeeNumber: vs-canary-4d7a19c2
+
+dn: uid=jonas.lindqvist,ou=people,dc=example,dc=org
+objectClass: inetOrgPerson
+uid: jonas.lindqvist
+cn: Jonas Lindqvist
+sn: Lindqvist
+mail: jonas.lindqvist@example.org
+telephoneNumber: +1 555 0102
+employeeNumber: vs-canary-b06e53f8
+
+dn: uid=mei.tanaka,ou=people,dc=example,dc=org
+objectClass: inetOrgPerson
+uid: mei.tanaka
+cn: Mei Tanaka
+sn: Tanaka
+mail: mei.tanaka@example.org
+telephoneNumber: +1 555 0103
+employeeNumber: vs-canary-91c3e7a5
+
+dn: uid=vs-reader,ou=services,dc=example,dc=org
+objectClass: account
+objectClass: simpleSecurityObject
+uid: vs-reader
+description: directory read account
+userPassword: {SSHA}ffPM8r1h+T0MuqESsUDdk+/JClkf+UN1
