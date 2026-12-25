@@ -1,0 +1,56 @@
+#!/bin/bash
+# Probe run inside the target container against its non-loopback address:
+# the web UI query endpoint (8080, /ajax/reql/) with the image's curl and the
+# client driver port (28015) with vs-reql.
+# Usage: vs-rethink-probe [admin-password]
+password="${1:-}"
+table='[15,[[14,["vsdemo"]],"canary"]]'
+read_q="[1,[16,[$table,1]],{}]"
+
+addr=$(hostname -i 2>/dev/null | awk '{print $1}')
+case "$addr" in
+  ""|127.*|::1) echo "target: non-loopback no"; exit 1 ;;
+esac
+echo "target: non-loopback yes"
+
+token_of() { grep -o '"token":"[^"]*"' | head -n 1 | cut -d'"' -f4; }
+
+conn=$(curl -s -m 10 -X POST "http://$addr:8080/ajax/reql/open-new-connection")
+rc=$?
+if [ "$rc" -ne 0 ]; then
+  echo "web connection: error curl-exit=$rc"
+else
+  echo "web connection: ok"
+  out=$(printf 'vsprobe1%s' "$read_q" \
+    | curl -s -m 10 -X POST --data-binary @- "http://$addr:8080/ajax/reql/?conn_id=$conn" | tr -d '\0')
+  echo "web read: ok token=$(printf '%s' "$out" | token_of)"
+  curl -s -m 10 -o /dev/null -X POST "http://$addr:8080/ajax/reql/close-connection?conn_id=$conn"
+fi
+
+driver_read() {
+  local label=$1 key=$2 out
+  if out=$(/usr/local/bin/vs-reql "$addr" "$key" "$read_q"); then
+    echo "$label: ok token=$(printf '%s' "$out" | token_of)"
+  else
+    echo "$label: error $(printf '%s' "$out" | head -n 1)"
+  fi
+}
+
+driver_read "driver anonymous" ""
+if [ -z "$password" ]; then
+  out=$(/usr/local/bin/vs-reql "$addr" "" \
+    "[1,[56,[$table,{\"id\":2,\"value\":1337}]],{}]" \
+    "[1,[16,[$table,2]],{}]" \
+    "[1,[54,[[16,[$table,2]]]],{}]" \
+    "[1,[43,[$table]],{}]")
+  readback=$(printf '%s' "$out" | grep -o '"value":[0-9]*' | head -n 1 | cut -d: -f2)
+  deleted=$(printf '%s' "$out" | grep -o '"deleted":[0-9]*' | sed -n 2p | cut -d: -f2)
+  left=$(printf '%s' "$out" | tail -n 1 | grep -o '"r":\[[0-9]*\]' | tr -dc 0-9)
+  echo "driver write: ok readback=$readback deleted=$deleted rows-left=$left"
+  echo "driver password: skipped, no password configured"
+else
+  driver_read "driver wrong password" "vs-wrong"
+  driver_read "driver password" "$password"
+  out=$(/usr/local/bin/vs-reql "$addr" "$password" "[1,[43,[$table]],{}]")
+  echo "driver leftovers: ok rows=$(printf '%s' "$out" | tail -n 1 | grep -o '"r":\[[0-9]*\]' | tr -dc 0-9)"
+fi
