@@ -1,0 +1,134 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: nps-default-login
+  summary: >-
+    An nps 0.26.10 server (the ehang-io intranet penetration proxy) started
+    with the conf/nps.conf its release archive ships. That file sets the web
+    console's administrator to admin / 123 and leaves auth_key, the secret of
+    the console's web API, commented out. Anyone who reaches the console on
+    port 8080 logs in with the well-known pair. Independently of the
+    password, the console accepts any request that carries a timestamp within
+    20 seconds of the server's clock and auth_key = md5(auth_key setting +
+    timestamp) as an administrator; with the setting unset that is
+    md5(timestamp), which every client can compute (CVE-2022-40494). Either
+    way the caller reads and changes every client, its verify key, and every
+    tunnel and host the server proxies into the networks behind it
+    (CWE-1392, CWE-287). The patched state is the same build with
+    web_password changed and auth_key set to a random value, plus a changed
+    auth_crypt_key, because /auth/getauthkey hands the auth_key to anyone
+    encrypted under that published key. Verified benignly by logging in and
+    reading the client and tunnel lists with a session and with the computed
+    auth_key; nothing is created, changed or deleted.
+  vuln_refs: [VS-MISCONF-NPS-DEFAULT-LOGIN, CVE-2022-40494]
+  cwe: [CWE-1392, CWE-287]
+  severity: critical
+  class: [misconfig, default-login]
+  tags: [nps, proxy, tunnel, go, default-credentials, auth-bypass, misconfiguration, config-axis, multi-arch]
+  references:
+    - https://github.com/ehang-io/nps/releases/tag/v0.26.10
+    - https://github.com/ehang-io/nps/blob/v0.26.10/conf/nps.conf
+    - https://github.com/ehang-io/nps/blob/v0.26.10/web/controllers/login.go
+    - https://github.com/ehang-io/nps/blob/v0.26.10/web/controllers/base.go
+    - https://github.com/ehang-io/nps/blob/v0.26.10/web/controllers/auth.go
+    - https://nvd.nist.gov/vuln/detail/CVE-2022-40494
+    - https://github.com/1security/Vulnerability/blob/main/web/nps/1.md
+    - https://cwe.mitre.org/data/definitions/1392.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:nps-default-login", "nuclei:nps-auth-bypass"]
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+requires:
+  arch: [amd64, arm64]
+
+base:
+  kind: build
+  context: src
+  dockerfile: Dockerfile
+
+service:
+  ports: [ { container: 8080, protocol: http } ]
+  healthcheck:
+    http: { path: /login/index, status: 200 }
+    timeout: 60s
+
+states:
+  vulnerable:
+    verify:
+      - exec:
+          run: "/opt/nps/nps -version | head -n 1; grep -E '^#? *(web_username|web_password|auth_key|auth_crypt_key) *=' /opt/nps/conf/nps.conf"
+          expect_exit: 0
+          timeout: 10
+          stdout_matches: '^Version: 0\.26\.10\nweb_username=admin\nweb_password=123\n#auth_key=test\nauth_crypt_key =1234567812345678\n$'
+      - http:
+          method: POST
+          path: /client/list
+          headers: { Content-Type: application/x-www-form-urlencoded }
+          body: "search=&order=asc&offset=0&limit=10"
+          status: 302
+          header_matches: { Location: '^/login/index$' }
+          body_absent: VerifyKey
+      - http:
+          method: POST
+          path: /login/verify
+          headers: { Content-Type: application/x-www-form-urlencoded }
+          body: "username=admin&password=vs-wrong"
+          status: 200
+          body_matches: '"msg": "username or password incorrect",\s*"status": 0'
+      - http:
+          method: POST
+          path: /login/verify
+          headers: { Content-Type: application/x-www-form-urlencoded }
+          body: "username=admin&password=123"
+          status: 200
+          body_matches: '"msg": "login success",\s*"status": 1'
+      - exec:
+          run: /opt/vs/vs-nps-probe.sh
+          expect_exit: 0
+          timeout: 120
+          stdout_matches: '^target: non-loopback yes\nno session: client list=302 \[/login/index\] tunnel list=302 \[/login/index\]\nadmin wrong password: login=200 \[status 0, username or password incorrect\]\nadmin default password: login=200 \[status 1, login success\]\nadmin default password: dashboard=200 client list=200 \[total 1, branch-office, VerifyKey vs-vkey-7c41e9d2a6b85f30\] tunnel list=200 \[total 1, socks5 9001\]\nno session, auth_key of an empty key, timestamp an hour old: client list=302 \[/login/index\] tunnel list=302 \[/login/index\]\nno session, auth_key of an empty key: client list=200 \[total 1, branch-office, VerifyKey vs-vkey-7c41e9d2a6b85f30\] tunnel list=200 \[total 1, socks5 9001\]\ngetauthkey with the shipped auth_crypt_key: decrypts to an empty key\nno session, auth_key of the decrypted key: client list=200 \[total 1, branch-office, VerifyKey vs-vkey-7c41e9d2a6b85f30\] tunnel list=200 \[total 1, socks5 9001\]\nadmin configured password \(default\): login=200 \[status 1, login success\]\nadmin configured password \(default\): dashboard=200 client list=200 \[total 1, branch-office, VerifyKey vs-vkey-7c41e9d2a6b85f30\] tunnel list=200 \[total 1, socks5 9001\]\nno session, auth_key of the configured key \(unset\): client list=200 \[total 1, branch-office, VerifyKey vs-vkey-7c41e9d2a6b85f30\] tunnel list=200 \[total 1, socks5 9001\]\n$'
+  patched:
+    overlay:
+      - { src: files/patched/nps.conf, dest: nps.conf }
+    verify:
+      - exec:
+          run: "/opt/nps/nps -version | head -n 1; grep -E '^#? *(web_username|web_password|auth_key|auth_crypt_key) *=' /opt/nps/conf/nps.conf | sed 's/=.*[^n]$/=<changed>/'"
+          expect_exit: 0
+          timeout: 10
+          stdout_matches: '^Version: 0\.26\.10\nweb_username=admin\nweb_password=<changed>\nauth_key=<changed>\nauth_crypt_key =<changed>\n$'
+      - http:
+          method: POST
+          path: /client/list
+          headers: { Content-Type: application/x-www-form-urlencoded }
+          body: "search=&order=asc&offset=0&limit=10"
+          status: 302
+          header_matches: { Location: '^/login/index$' }
+          body_absent: VerifyKey
+      - http:
+          method: POST
+          path: /login/verify
+          headers: { Content-Type: application/x-www-form-urlencoded }
+          body: "username=admin&password=123"
+          status: 200
+          body_matches: '"msg": "username or password incorrect",\s*"status": 0'
+          body_absent: login success
+      - http:
+          method: POST
+          path: /login/verify
+          headers: { Content-Type: application/x-www-form-urlencoded }
+          body: "username=admin&password=vs-5f0c2e9a7b41d83c6e12a4f7"
+          status: 200
+          body_matches: '"msg": "login success",\s*"status": 1'
+      - exec:
+          run: /opt/vs/vs-nps-probe.sh
+          expect_exit: 0
+          timeout: 120
+          stdout_matches: '^target: non-loopback yes\nno session: client list=302 \[/login/index\] tunnel list=302 \[/login/index\]\nadmin wrong password: login=200 \[status 0, username or password incorrect\]\nadmin default password: login=200 \[status 0, username or password incorrect\]\nadmin default password: dashboard=302 client list=302 \[/login/index\] tunnel list=302 \[/login/index\]\nno session, auth_key of an empty key, timestamp an hour old: client list=302 \[/login/index\] tunnel list=302 \[/login/index\]\nno session, auth_key of an empty key: client list=302 \[/login/index\] tunnel list=302 \[/login/index\]\ngetauthkey with the shipped auth_crypt_key: does not decrypt\nadmin configured password \(changed\): login=200 \[status 1, login success\]\nadmin configured password \(changed\): dashboard=200 client list=200 \[total 1, branch-office, VerifyKey vs-vkey-7c41e9d2a6b85f30\] tunnel list=200 \[total 1, socks5 9001\]\nno session, auth_key of the configured key \(set\): client list=200 \[total 1, branch-office, VerifyKey vs-vkey-7c41e9d2a6b85f30\] tunnel list=200 \[total 1, socks5 9001\]\n$'
