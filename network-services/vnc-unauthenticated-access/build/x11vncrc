@@ -1,0 +1,6 @@
+display :0
+rfbport 5900
+forever
+shared
+noxdamage
+desktop vs-desktop-4e9a17c2
