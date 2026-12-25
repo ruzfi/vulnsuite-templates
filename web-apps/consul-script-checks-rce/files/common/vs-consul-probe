@@ -1,0 +1,40 @@
+#!/bin/sh
+# Follows up on the two checks the verify probes register over the HTTP API
+# (vs-script, a script check that writes a marker file, and vs-ttl, a check
+# that runs nothing): reports whether the agent accepted each, waits for the
+# marker the script check would write, then deregisters both checks and
+# removes the marker. Talks to the agent on the container's non-loopback
+# address.
+set -u
+ip="$(hostname -i | awk '{print $1}')"
+api="http://$ip:8500/v1/agent"
+marker=/tmp/vs-consul-marker
+
+case "$ip" in 127.*|"") echo "target: non-loopback no" ;; *) echo "target: non-loopback yes" ;; esac
+
+checks="$(curl -s -m 5 "$api/checks")"
+for id in vs-script vs-ttl; do
+  type="$(echo "$checks" | grep -o "\"CheckID\":\"$id\"[^}]*\"Type\":\"[a-z]*\"" | sed -e 's/.*"Type":"//' -e 's/"$//')"
+  echo "check $id: ${type:-not registered}"
+done
+
+n=0
+until [ -s "$marker" ] || [ "$n" -ge 8 ]; do
+  n=$((n + 1)); sleep 1
+done
+if [ -s "$marker" ]; then
+  echo "marker: $(cat "$marker")"
+else
+  echo "marker: absent"
+fi
+
+for id in vs-script vs-ttl; do
+  echo "deregister $id: $(curl -s -m 5 -o /dev/null -w '%{http_code}' -X PUT "$api/check/deregister/$id")"
+done
+
+sleep 2
+rm -f "$marker"
+sleep 3
+if [ -e "$marker" ]; then echo "cleanup: marker rewritten"; else echo "cleanup: no marker"; fi
+left="$(curl -s -m 5 "$api/checks" | grep -c '"CheckID":"vs-')"
+echo "checks left: $left"
