@@ -1,0 +1,149 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: apache-activemq-default-login
+  summary: >-
+    Apache ActiveMQ Classic with its web console (8161) reachable from other
+    machines and the admin account still on the password the release ships in
+    conf/users.properties (admin / admin; conf/jetty-realm.properties in older
+    releases). Anyone who reaches the port logs in with the well-known pair
+    and administers the broker through the console and the Jolokia JMX API:
+    broker details, queues, topics and their messages (CWE-1392). The patched
+    state is the same build with one line of the realm file changed to a long
+    random password. Verified benignly by reading the broker version over
+    Jolokia and by creating and deleting one empty queue through the console.
+  vuln_refs: [VS-MISCONF-APACHE-ACTIVEMQ-DEFAULT-LOGIN]
+  cwe: [CWE-1392]
+  severity: high
+  class: [misconfig, default-login]
+  tags: [activemq, apache, java, jetty, jolokia, jmx, message-broker, web-console, default-credentials, misconfiguration, config-axis, build-from-source]
+  references:
+    - https://activemq.apache.org/components/classic/documentation/web-console
+    - https://activemq.apache.org/components/classic/documentation/security
+    - https://archive.apache.org/dist/activemq/6.4.0/
+    - https://cwe.mitre.org/data/definitions/1392.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:activemq-default-login"]
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: build
+  context: src
+
+requires:
+  arch: [amd64, arm64]
+
+service:
+  ports:
+    - { container: 8161, protocol: http }
+  healthcheck:
+    http: { path: /, status: 401 }
+    timeout: 180s
+
+states:
+  vulnerable:
+    verify:
+      - exec:
+          run: "ls /opt/apache-activemq/lib/ | grep activemq-broker; cmp -s /opt/users.properties.dist /opt/apache-activemq/conf/users.properties && echo realm-file-as-shipped"
+          expect_exit: 0
+          stdout_matches: 'activemq-broker-6\.4\.0\.jar\nrealm-file-as-shipped\n$'
+          timeout: 10
+      - http:
+          path: /admin/queues.jsp
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic realm="ActiveMQRealm"$' }
+          body_absent: "localhost : Queues"
+      - http:
+          path: /admin/queues.jsp
+          headers: { Authorization: "Basic YWRtaW46dnMtd3Jvbmc=" }
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic realm="ActiveMQRealm"$' }
+          body_absent: "localhost : Queues"
+      - http:
+          path: /admin/queues.jsp
+          headers: { Authorization: "Basic YWRtaW46YWRtaW4=" }
+          status: 200
+          body_matches: '<title>localhost : Queues</title>[\s\S]*action="createDestination\.action"'
+      - http:
+          method: POST
+          path: /api/jolokia/
+          headers:
+            Content-Type: application/json
+            Origin: http://localhost:8161
+          body: '{"type":"read","mbean":"org.apache.activemq:type=Broker,brokerName=localhost","attribute":"BrokerVersion"}'
+          status: 401
+          body_absent: '"value"'
+      - http:
+          method: POST
+          path: /api/jolokia/
+          headers:
+            Authorization: "Basic YWRtaW46YWRtaW4="
+            Content-Type: application/json
+            Origin: http://localhost:8161
+          body: '{"type":"read","mbean":"org.apache.activemq:type=Broker,brokerName=localhost","attribute":"BrokerVersion"}'
+          status: 200
+          body_matches: '"value":"6\.4\.0","status":200'
+      - exec:
+          run: /opt/vs/vs-console-probe.sh
+          expect_exit: 0
+          timeout: 120
+          stdout_matches: '^target: non-loopback yes\nno credentials: console=401 jolokia=401\nadmin wrong password: console=401\nadmin default password: console=200 \[localhost : Queues\] jolokia=200 \[BrokerVersion 6\.4\.0\]\nadmin default password: create queue=302 queue=present\nadmin default password: delete queue=302 queue=absent\nadmin configured password \(default\): jolokia=200 \[BrokerVersion 6\.4\.0\] queue=absent\n$'
+  patched:
+    overlay:
+      - { src: files/patched/users.properties, dest: users.properties }
+    verify:
+      - exec:
+          run: "ls /opt/apache-activemq/lib/ | grep activemq-broker; diff /opt/users.properties.dist /opt/apache-activemq/conf/users.properties | grep '^[<>]' | sed 's/=.*/=/'"
+          expect_exit: 0
+          stdout_matches: 'activemq-broker-6\.4\.0\.jar\n< admin=\n> admin=\n$'
+          timeout: 10
+      - http:
+          path: /admin/queues.jsp
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic realm="ActiveMQRealm"$' }
+          body_absent: "localhost : Queues"
+      - http:
+          path: /admin/queues.jsp
+          headers: { Authorization: "Basic YWRtaW46YWRtaW4=" }
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic realm="ActiveMQRealm"$' }
+          body_absent: "localhost : Queues"
+      - http:
+          method: POST
+          path: /api/jolokia/
+          headers:
+            Authorization: "Basic YWRtaW46YWRtaW4="
+            Content-Type: application/json
+            Origin: http://localhost:8161
+          body: '{"type":"read","mbean":"org.apache.activemq:type=Broker,brokerName=localhost","attribute":"BrokerVersion"}'
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic realm="ActiveMQRealm"$' }
+          body_absent: '"value"'
+      - http:
+          path: /admin/queues.jsp
+          headers: { Authorization: "Basic YWRtaW46dnMtMmNjYjg2ZmY4NTFhYTU1ZDA3NzkwMDU2OGM2OTUyODA=" }
+          status: 200
+          body_matches: '<title>localhost : Queues</title>[\s\S]*action="createDestination\.action"'
+      - http:
+          method: POST
+          path: /api/jolokia/
+          headers:
+            Authorization: "Basic YWRtaW46dnMtMmNjYjg2ZmY4NTFhYTU1ZDA3NzkwMDU2OGM2OTUyODA="
+            Content-Type: application/json
+            Origin: http://localhost:8161
+          body: '{"type":"read","mbean":"org.apache.activemq:type=Broker,brokerName=localhost","attribute":"BrokerVersion"}'
+          status: 200
+          body_matches: '"value":"6\.4\.0","status":200'
+      - exec:
+          run: /opt/vs/vs-console-probe.sh
+          expect_exit: 0
+          timeout: 120
+          stdout_matches: '^target: non-loopback yes\nno credentials: console=401 jolokia=401\nadmin wrong password: console=401\nadmin default password: console=401 \[Error 401 Unauthorized\] jolokia=401 \[BrokerVersion none\]\nadmin default password: create queue=401 queue=absent\nadmin default password: delete queue=401 queue=absent\nadmin configured password \(changed\): jolokia=200 \[BrokerVersion 6\.4\.0\] queue=absent\n$'
