@@ -1,0 +1,111 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: yapi-1.10.2-token-nosql-injection
+  summary: >-
+    YApi's open API authenticates a request by looking up its token parameter
+    in the MongoDB token collection without checking that it is a string. A
+    client without an account can send a query operator such as $regex in a
+    JSON body instead, is treated as a token holder, and can use the answer
+    as an oracle to read a project's token one character at a time. Sealed
+    with the built-in default salt and a guessed user id, that token gives
+    write access to the project, whose pre-request script the server-side
+    test runner then executes in a Node vm context that is not a sandbox:
+    remote code execution as the YApi user.
+  vuln_refs: [VS-VULN-YAPI-TOKEN-NOSQLI]
+  cwe: [CWE-943, CWE-94]
+  severity: critical
+  class: [vuln]
+  tags: [yapi, nodejs, mongodb, nosqli, vm-escape, rce, unauth, needs-db]
+  references:
+    - https://github.com/YMFE/yapi/pull/2628
+    - https://github.com/YMFE/yapi/commit/432cdfeb29667eea8b82d72a265022ac9515bdb7
+    - https://github.com/YMFE/yapi/commit/f856193ded851326a9aea19ff28d1c20c653bbab
+    - https://www.npmjs.com/package/yapi-vendor/v/1.12.0
+    - https://github.com/vulhub/vulhub/tree/master/yapi/mongodb-inj
+    - https://cwe.mitre.org/data/definitions/943.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  disclosed: "2022-11-01"
+  fidelity: real
+  detection: custom-only
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: build
+  context: src
+  dockerfile: Dockerfile
+
+service:
+  ports:
+    - { container: 3000, protocol: http }
+  sidecars:
+    - name: mongo
+      image: mongo:4.0.28
+      digest: sha256:4ca81c89ad08f4cfa9906005126112bffe8fb363800466ef5e50f6238f6f6af1
+      command: ["mongod", "--bind_ip_all", "--wiredTigerCacheSizeGB", "0.25"]
+  healthcheck:
+    http: { path: /api/user/status, status: 200 }
+    timeout: 180s
+
+states:
+  vulnerable:
+    seed:
+      - run: /usr/local/bin/vs-yapi-seed
+    verify:
+      - http:
+          method: POST
+          path: /api/project/up
+          headers:
+            Content-Type: application/json
+          body: '{"token":"vs-not-a-project-token"}'
+          status: 200
+          body_matches: '"errcode":40011'
+      - http:
+          method: POST
+          path: /api/project/up
+          headers:
+            Content-Type: application/json
+          body: '{"token":{"$regex":"^[0-9a-f]{20}$"}}'
+          status: 200
+          body_matches: '"errcode":405'
+          body_absent: '"errcode":40011'
+      - exec:
+          run: /usr/local/bin/vs-yapi-probe
+          expect_exit: 0
+          stdout_matches: '^status: up\nlogin: ok\nstring: refused\noperator: accepted\ntoken: derived \(20 chars\)\nforged: accepted as admin, equals the issued token\nscript: stored\nrun: 1 case\nmarker: vs-yapi-1337 by node\ncleanup: script restored, marker removed\n$'
+          timeout: 120
+  patched:
+    overlay:
+      - { src: files/patched/package.json, dest: package.json }
+      - { src: files/patched/package-lock.json, dest: package-lock.json }
+    seed:
+      - run: /usr/local/bin/vs-yapi-seed
+    verify:
+      - http:
+          method: POST
+          path: /api/project/up
+          headers:
+            Content-Type: application/json
+          body: '{"token":"vs-not-a-project-token"}'
+          status: 200
+          body_matches: '"errcode":40011'
+      - http:
+          method: POST
+          path: /api/project/up
+          headers:
+            Content-Type: application/json
+          body: '{"token":{"$regex":"^[0-9a-f]{20}$"}}'
+          status: 200
+          body_matches: '"errcode":40011'
+          body_absent: '"errcode":405'
+      - exec:
+          run: /usr/local/bin/vs-yapi-probe
+          expect_exit: 0
+          stdout_matches: '^status: up\nlogin: ok\nstring: refused\noperator: refused\ntoken: not derivable\nissued: accepted as admin\nscript: stored\nrun: 1 case\nmarker: absent\ncleanup: script restored, marker absent\n$'
+          timeout: 120
