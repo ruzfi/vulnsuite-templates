@@ -1,0 +1,108 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: gotty-unauthenticated-access
+  summary: >-
+    GoTTY (a terminal shared over the web) started writable with -w and without
+    the -c credential option or a random URL: the page, /auth_token.js and the
+    /ws WebSocket need no login, so any network client that reaches the port
+    gets an interactive shell as the user GoTTY runs as, which is remote code
+    execution by design (CWE-306). The patched state runs the same release
+    with -c, so every page request without the HTTP Basic credential is
+    answered with 401 and a WebSocket whose first message lacks the matching
+    token is closed before a command is started. Verified benignly by typing
+    one echo line into a shell and reading the marker back; nothing is written.
+  vuln_refs: [VS-MISCONF-GOTTY-NOAUTH]
+  cwe: [CWE-306]
+  severity: critical
+  class: [misconfig]
+  tags: [gotty, web-terminal, websocket, unauth, rce, misconfiguration, config-axis, build-from-source]
+  references:
+    - https://github.com/sorenisanerd/gotty/blob/v1.11.0/README.md
+    - https://github.com/sorenisanerd/gotty/releases/tag/v1.11.0
+    - https://github.com/sorenisanerd/gotty/blob/v1.11.0/server/handlers.go
+    - https://cwe.mitre.org/data/definitions/306.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: custom-only
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: build
+  context: src
+
+requires:
+  arch: [amd64, arm64]
+
+service:
+  ports:
+    - { container: 8080, protocol: http }
+  healthcheck:
+    tcp: { port: 8080 }
+    timeout: 60s
+
+states:
+  vulnerable:
+    command: ["gotty", "-w", "bash"]
+    verify:
+      - http:
+          method: GET
+          path: /
+          status: 200
+          header_absent: [WWW-Authenticate]
+          body_matches: '<script src="\./auth_token\.js"></script>'
+      - http:
+          method: GET
+          path: /auth_token.js
+          status: 200
+          header_absent: [WWW-Authenticate]
+          body_matches: "^var gotty_auth_token = '';$"
+      - exec:
+          run: /usr/local/bin/vs-gotty-probe
+          expect_exit: 0
+          timeout: 60
+          stdout_matches: '^client: anonymous\ntarget: non-loopback yes\nindex: 200 terminal page\ntoken: 200 empty\nsocket: 101 upgraded, subprotocol webtty\nterminal: started\noutput: vs-gotty-1337 root\ncleanup: no shell left\n$'
+  patched:
+    command: ["gotty", "-w", "-c", "vsadmin:Vs-Gotty-4e7a19c05d3b", "bash"]
+    verify:
+      - http:
+          method: GET
+          path: /
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic realm="GoTTY"' }
+          body_absent: 'auth_token'
+      - http:
+          method: GET
+          path: /auth_token.js
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic realm="GoTTY"' }
+          body_absent: 'gotty_auth_token'
+      - http:
+          method: GET
+          path: /auth_token.js
+          headers: { Authorization: "Basic dnNhZG1pbjp2cy13cm9uZw==" }
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic realm="GoTTY"' }
+          body_absent: 'gotty_auth_token'
+      - http:
+          method: GET
+          path: /auth_token.js
+          headers: { Authorization: "Basic dnNhZG1pbjpWcy1Hb3R0eS00ZTdhMTljMDVkM2I=" }
+          status: 200
+          body_matches: "^var gotty_auth_token = 'vsadmin:Vs-Gotty-4e7a19c05d3b';$"
+      - exec:
+          run: /usr/local/bin/vs-gotty-probe
+          expect_exit: 0
+          timeout: 60
+          stdout_matches: '^client: anonymous\ntarget: non-loopback yes\nindex: 401 Basic realm="GoTTY"\ntoken: 401\nsocket: 101 upgraded, subprotocol webtty\nterminal: not started, socket closed \([a-z0-9 ]+\)\n$'
+      - exec:
+          run: /usr/local/bin/vs-gotty-probe --user vsadmin --password Vs-Gotty-4e7a19c05d3b
+          expect_exit: 0
+          timeout: 60
+          stdout_matches: '^client: vsadmin\ntarget: non-loopback yes\nindex: 200 terminal page\ntoken: 200 set\nsocket: 101 upgraded, subprotocol webtty\nterminal: started\noutput: vs-gotty-1337 root\ncleanup: no shell left\n$'

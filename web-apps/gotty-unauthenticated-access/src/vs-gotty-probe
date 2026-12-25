@@ -1,0 +1,227 @@
+#!/usr/bin/perl
+# Verify probe, run inside the target container against GoTTY on the
+# container's own non-loopback address, as a network client would use it.
+# Perl core modules only (the base image ships perl-base).
+#
+#   vs-gotty-probe                             no credentials
+#   vs-gotty-probe --user NAME --password PW   HTTP Basic credentials
+#
+#  index:    GET /, the terminal page
+#  token:    GET /auth_token.js, the value the page puts in its first socket
+#            message
+#  socket:   WebSocket upgrade on /ws with the subprotocol webtty
+#  terminal: the first message (Arguments, AuthToken) starts the command
+#            GoTTY was given, and the first output message is awaited
+#  output:   what the shell printed for the one line typed into it
+#  cleanup:  the socket is closed and GoTTY ends the shell it started
+#
+# The line typed is  echo "vs-gotty-$((7 * 191)) $(id -un)" . It writes no
+# file and opens no connection. The probe stops at the first refused step.
+use strict;
+use warnings;
+use IO::Socket::INET;
+use IO::Select;
+
+my ($user, $pass) = ('', '');
+while (@ARGV) {
+    my $a = shift @ARGV;
+    if ($a eq '--user') { $user = shift @ARGV; }
+    elsif ($a eq '--password') { $pass = shift @ARGV; }
+    else { print "usage: vs-gotty-probe [--user NAME --password PW]\n"; exit 2; }
+}
+
+sub b64 {
+    my ($in) = @_;
+    my @c = ('A' .. 'Z', 'a' .. 'z', '0' .. '9', '+', '/');
+    my $out = '';
+    for (my $i = 0; $i < length($in); $i += 3) {
+        my $chunk = substr($in, $i, 3);
+        my $n = length($chunk);
+        my $v = unpack('N', "\0" . $chunk . ("\0" x (3 - $n)));
+        my $q = $c[($v >> 18) & 63] . $c[($v >> 12) & 63] . $c[($v >> 6) & 63] . $c[$v & 63];
+        substr($q, $n + 1) = '=' x (3 - $n) if $n < 3;
+        $out .= $q;
+    }
+    return $out;
+}
+
+sub unb64 {
+    my ($in) = @_;
+    $in =~ tr#A-Za-z0-9+/##cd;
+    $in =~ tr#A-Za-z0-9+/# -_#;
+    my $out = '';
+    while ($in =~ /(.{1,60})/gs) {
+        $out .= unpack('u', chr(32 + length($1) * 3 / 4) . $1);
+    }
+    return $out;
+}
+
+my $host = '127.0.0.1';
+for my $ip (split /\s+/, `hostname -i 2>/dev/null`) {
+    $host = $ip if $ip =~ /^\d+\.\d+\.\d+\.\d+$/ && $ip !~ /^127\./;
+}
+my $port = 8080;
+my $auth = $user ne '' ? 'Authorization: Basic ' . b64("$user:$pass") . "\r\n" : '';
+
+sub dial {
+    my $s = IO::Socket::INET->new(PeerAddr => $host, PeerPort => $port, Proto => 'tcp', Timeout => 10)
+        or do { print "connect: failed\n"; exit 1; };
+    binmode $s;
+    return $s;
+}
+
+sub read_head {
+    my ($s) = @_;
+    my $sel = IO::Select->new($s);
+    my $buf = '';
+    while ($buf !~ /\r\n\r\n/ && $sel->can_read(10)) {
+        my $n = sysread($s, my $part, 4096);
+        last unless $n;
+        $buf .= $part;
+    }
+    return $buf;
+}
+
+sub get {
+    my ($path) = @_;
+    my $s = dial();
+    print $s "GET $path HTTP/1.1\r\nHost: $host:$port\r\n${auth}Connection: close\r\n\r\n";
+    $s->flush;
+    my $buf = read_head($s);
+    my ($head, $body) = split /\r\n\r\n/, $buf, 2;
+    $body = '' unless defined $body;
+    my $len = $head =~ /^content-length:\s*(\d+)/im ? $1 : 0;
+    $len = 65536 if $len > 65536;
+    my $sel = IO::Select->new($s);
+    while (length($body) < $len && $sel->can_read(10)) {
+        my $n = sysread($s, my $part, 65536);
+        last unless $n;
+        $body .= $part;
+    }
+    close $s;
+    my $status = $head =~ m{^HTTP/\S+ (\d+)} ? $1 : 0;
+    return ($status, $head, $body);
+}
+
+sub frame {
+    my ($op, $data) = @_;
+    my $mask = pack('N', int(rand(0xffffffff)));
+    my $len = length($data);
+    my $h = chr(0x80 | $op) . ($len < 126 ? chr(0x80 | $len) : chr(0x80 | 126) . pack('n', $len));
+    my $m = $mask x (int($len / 4) + 1);
+    return $h . $mask . ($data ^ substr($m, 0, $len));
+}
+
+print 'client: ' . ($user ne '' ? $user : 'anonymous') . "\n";
+print 'target: non-loopback ' . ($host eq '127.0.0.1' ? 'no' : 'yes') . "\n";
+
+my ($st, $head, $body) = get('/');
+if ($st != 200) {
+    print "index: $st" . ($head =~ /^www-authenticate:\s*(.+?)\r?$/im ? " $1" : '') . "\n";
+} else {
+    print "index: 200 " . ($body =~ /<script src="\.\/auth_token\.js">/ && $body =~ /gotty/i ? 'terminal page' : 'other page') . "\n";
+}
+
+($st, $head, $body) = get('/auth_token.js');
+my $token = '';
+if ($st == 200 && $body =~ /^var gotty_auth_token = '([^']*)';$/) {
+    $token = $1;
+    print 'token: 200 ' . ($token eq '' ? 'empty' : 'set') . "\n";
+} else {
+    print "token: $st\n";
+}
+
+my $ws = dial();
+print $ws "GET /ws HTTP/1.1\r\nHost: $host:$port\r\n${auth}Upgrade: websocket\r\nConnection: Upgrade\r\n"
+    . "Sec-WebSocket-Key: " . b64(join('', map { chr(int(rand(256))) } 1 .. 16)) . "\r\n"
+    . "Sec-WebSocket-Version: 13\r\nSec-WebSocket-Protocol: webtty\r\nOrigin: http://$host:$port\r\n\r\n";
+$ws->flush;
+my $buf = read_head($ws);
+($head, my $rest) = split /\r\n\r\n/, $buf, 2;
+$head = '' unless defined $head;
+$rest = '' unless defined $rest;
+$st = $head =~ m{^HTTP/\S+ (\d+)} ? $1 : 0;
+if ($st != 101) {
+    print 'socket: ' . ($st ? $st : 'closed without a response') . ", upgrade refused\n";
+    print "terminal: not started\n";
+    exit 0;
+}
+print 'socket: 101 upgraded, subprotocol ' . ($head =~ /^sec-websocket-protocol:\s*(\S+)/im ? $1 : 'none') . "\n";
+
+my $sel = IO::Select->new($ws);
+my $out = '';
+my $closed = '';
+sub pump {
+    my ($want, $secs) = @_;
+    my $end = time + $secs;
+    while (time < $end) {
+        while (length($rest) >= 2) {
+            my ($b0, $b1) = unpack('CC', $rest);
+            my ($len, $off) = ($b1 & 127, 2);
+            if ($len == 126) { last if length($rest) < 4; $len = unpack('n', substr($rest, 2, 2)); $off = 4; }
+            elsif ($len == 127) { last if length($rest) < 10; $len = unpack('N', substr($rest, 6, 4)); $off = 10; }
+            last if length($rest) < $off + $len;
+            my $data = substr($rest, $off, $len);
+            $rest = substr($rest, $off + $len);
+            my $op = $b0 & 15;
+            if ($op == 8) { $closed = length($data) >= 2 ? unpack('n', $data) : 'no code'; return 0; }
+            $out .= unb64(substr($data, 1)) if $op == 1 && substr($data, 0, 1) eq '1';
+        }
+        return 1 if $out =~ $want;
+        next unless $sel->can_read(1);
+        my $n = sysread($ws, my $part, 65536);
+        if (!$n) { $closed = 'connection closed' if $closed eq ''; return 0; }
+        $rest .= $part;
+    }
+    return 0;
+}
+
+my %before = shells();
+print $ws frame(1, '{"Arguments":"","AuthToken":"' . $token . '"}');
+$ws->flush;
+if (!pump(qr/./s, 15)) {
+    print 'terminal: not started' . ($closed ne '' ? ", socket closed ($closed)" : '') . "\n";
+    exit 0;
+}
+print "terminal: started\n";
+
+print $ws frame(1, '1' . 'echo "vs-gotty-$((7 * 191)) $(id -un)"' . "\r");
+$ws->flush;
+if (pump(qr/vs-gotty-\d+ [a-z_][a-z0-9_-]*/, 15) && $out =~ /(vs-gotty-\d+ [a-z_][a-z0-9_-]*)/) {
+    print "output: $1\n";
+} else {
+    print "output: none\n";
+}
+
+print $ws frame(8, pack('n', 1000));
+$ws->flush;
+close $ws;
+sub shells {
+    my %s;
+    for my $f (glob '/proc/[0-9]*/stat') {
+        open(my $fh, '<', $f) or next;
+        my $l = <$fh>;
+        close $fh;
+        next unless defined $l && $l =~ /^(\d+) \((.*)\) \S (\d+)/;
+        $s{$1} = 1 if $2 eq 'bash' && comm($3) eq 'gotty';
+    }
+    return %s;
+}
+sub comm {
+    my ($pid) = @_;
+    open(my $fh, '<', "/proc/$pid/comm") or return '';
+    my $c = <$fh>;
+    close $fh;
+    $c = '' unless defined $c;
+    chomp $c;
+    return $c;
+}
+my $left = 1;
+for (1 .. 50) {
+    my %now = shells();
+    $left = scalar(grep { !$before{$_} } keys %now);
+    last if $left == 0;
+    select(undef, undef, undef, 0.2);
+}
+print 'cleanup: ' . ($left == 0 ? 'no shell left' : "$left shell left") . "\n";
+exit 0;
