@@ -1,0 +1,186 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: kibana-unauthenticated-access
+  summary: >-
+    Kibana in front of an Elasticsearch cluster whose security features are
+    off, so Kibana has no login: any visitor gets the full UI and API,
+    including the Dev Tools console proxy (/api/console/proxy), which relays
+    arbitrary Elasticsearch requests and so reads and writes every index
+    (CWE-306). The patched state turns Elasticsearch security on, with a
+    password for the elastic user and a kibana_system credential for Kibana,
+    which then shows its login page. Verified benignly by reading a seeded
+    canary document through the console proxy and by writing, reading back
+    and deleting one probe document.
+  vuln_refs: [VS-MISCONF-KIBANA-UNAUTH]
+  cwe: [CWE-306]
+  severity: high
+  class: [misconfig, exposure]
+  tags: [kibana, elastic, elasticsearch, unauth, missing-authentication, misconfiguration, config-axis, needs-db]
+  references:
+    - https://www.elastic.co/guide/en/kibana/7.17/using-kibana-with-security.html
+    - https://www.elastic.co/guide/en/elasticsearch/reference/7.17/security-minimal-setup.html
+    - https://www.elastic.co/guide/en/elasticsearch/reference/7.17/security-settings.html
+    - https://www.elastic.co/guide/en/kibana/7.17/console-kibana.html
+    - https://cwe.mitre.org/data/definitions/306.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: custom-only
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: image
+  image: docker.elastic.co/kibana/kibana:7.17.29
+  digest: sha256:7260d867c2513154817d1709bdb17e8bc6bfe5e00c85e10556d2be0f71309bcf
+
+service:
+  ports:
+    - { container: 5601, protocol: http }
+  environment:
+    ELASTICSEARCH_HOSTS: http://elasticsearch:9200
+    TELEMETRY_ENABLED: "false"
+    NODE_OPTIONS: "--max-old-space-size=768"
+  sidecars:
+    - name: elasticsearch
+      build: { context: sidecars/elasticsearch }
+      environment:
+        discovery.type: single-node
+        cluster.name: vulnsuite-kibana-unauthenticated-access
+        cluster.routing.allocation.disk.threshold_enabled: "false"
+        ingest.geoip.downloader.enabled: "false"
+        ELASTIC_PASSWORD: vs-4Hq8ZnW2pRt6LxB9
+        ES_JAVA_OPTS: "-Xms512m -Xmx512m"
+  healthcheck:
+    tcp: { port: 5601 }
+    timeout: 300s
+
+states:
+  vulnerable:
+    sidecars:
+      elasticsearch:
+        image: docker.elastic.co/elasticsearch/elasticsearch:7.17.29
+        digest: sha256:3f55a7f6f29b95345dc33808d6e914f81d125d4ca90a414e26c81a3521400980
+    overlay:
+      - { src: files/common/vs-seed.sh, dest: /opt/vulnsuite/vs-seed.sh, mode: "0755" }
+    seed:
+      - run: /opt/vulnsuite/vs-seed.sh
+    verify:
+      - http:
+          path: "/api/status"
+          status: 200
+          body_matches: '"number":"7\.17\.29"'
+      - http:
+          method: POST
+          path: "/api/console/proxy?path=%2Fvsdemo%2F_doc%2Fvs-canary&method=GET"
+          headers:
+            kbn-xsrf: vulnsuite
+          status: 200
+          body_matches: '"token"\s*:\s*"vs-canary-6b1f9d2e47a0"'
+      - http:
+          method: POST
+          path: "/api/console/proxy?path=%2F_cat%2Findices&method=GET"
+          headers:
+            kbn-xsrf: vulnsuite
+          status: 200
+          body_matches: 'open\s+vsdemo\s'
+      - http:
+          method: POST
+          path: "/api/console/proxy?path=%2Fvsprobe%2F_doc%2Fvs-probe%3Frefresh%3Dtrue&method=PUT"
+          headers:
+            kbn-xsrf: vulnsuite
+            Content-Type: application/json
+          body: '{"value":1337}'
+          status: 201
+          body_matches: '"result"\s*:\s*"created"'
+      - http:
+          method: POST
+          path: "/api/console/proxy?path=%2Fvsprobe%2F_doc%2Fvs-probe&method=GET"
+          headers:
+            kbn-xsrf: vulnsuite
+          status: 200
+          body_matches: '"_source"\s*:\s*\{\s*"value"\s*:\s*1337\s*\}'
+      - http:
+          method: POST
+          path: "/api/console/proxy?path=%2Fvsprobe&method=DELETE"
+          headers:
+            kbn-xsrf: vulnsuite
+          status: 200
+          body_matches: '"acknowledged"\s*:\s*true'
+  patched:
+    environment:
+      ELASTICSEARCH_USERNAME: kibana_system
+      ELASTICSEARCH_PASSWORD: vs-9Tc5MdK3yFv7JgN2
+      VS_ELASTIC_PASSWORD: vs-4Hq8ZnW2pRt6LxB9
+    overlay:
+      - { src: files/common/vs-seed.sh, dest: /opt/vulnsuite/vs-seed.sh, mode: "0755" }
+    seed:
+      - run: /opt/vulnsuite/vs-seed.sh
+    verify:
+      - http:
+          path: "/api/status"
+          status: 401
+          body_absent: '7\.17\.29'
+          body_matches: '"statusCode":401,"error":"Unauthorized"'
+      - http:
+          method: POST
+          path: "/api/console/proxy?path=%2Fvsdemo%2F_doc%2Fvs-canary&method=GET"
+          headers:
+            kbn-xsrf: vulnsuite
+          status: 401
+          body_matches: '"statusCode":401,"error":"Unauthorized"'
+          body_absent: vs-canary-6b1f9d2e47a0
+      - http:
+          method: POST
+          path: "/api/console/proxy?path=%2F_cat%2Findices&method=GET"
+          headers:
+            kbn-xsrf: vulnsuite
+          status: 401
+          body_matches: '"statusCode":401,"error":"Unauthorized"'
+          body_absent: vsdemo
+      - http:
+          method: POST
+          path: "/api/console/proxy?path=%2Fvsprobe%2F_doc%2Fvs-probe%3Frefresh%3Dtrue&method=PUT"
+          headers:
+            kbn-xsrf: vulnsuite
+            Content-Type: application/json
+          body: '{"value":1337}'
+          status: 401
+          body_matches: '"statusCode":401,"error":"Unauthorized"'
+          body_absent: '"result"'
+      - http:
+          path: "/"
+          status: 302
+          header_matches:
+            Location: '^/login\?next=%2F$'
+      - http:
+          method: POST
+          path: "/api/console/proxy?path=%2Fvsdemo%2F_doc%2Fvs-canary&method=GET"
+          headers:
+            kbn-xsrf: vulnsuite
+            Authorization: "Basic ZWxhc3RpYzp2cy13cm9uZw=="
+          status: 401
+          body_matches: 'unable to authenticate user \[elastic\]'
+          body_absent: vs-canary-6b1f9d2e47a0
+      - http:
+          method: POST
+          path: "/api/console/proxy?path=%2Fvsdemo%2F_doc%2Fvs-canary&method=GET"
+          headers:
+            kbn-xsrf: vulnsuite
+            Authorization: "Basic ZWxhc3RpYzp2cy00SHE4Wm5XMnBSdDZMeEI5"
+          status: 200
+          body_matches: '"token"\s*:\s*"vs-canary-6b1f9d2e47a0"'
+      - http:
+          method: POST
+          path: "/api/console/proxy?path=%2F_cat%2Findices&method=GET"
+          headers:
+            kbn-xsrf: vulnsuite
+            Authorization: "Basic ZWxhc3RpYzp2cy00SHE4Wm5XMnBSdDZMeEI5"
+          status: 200
+          body_matches: 'open\s+vsdemo\s'
+          body_absent: vsprobe
