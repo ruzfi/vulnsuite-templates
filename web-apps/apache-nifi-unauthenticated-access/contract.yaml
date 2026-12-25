@@ -1,0 +1,87 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: apache-nifi-unauthenticated-access
+  summary: >-
+    An Apache NiFi instance run in unsecured HTTP mode: no login exists, so
+    every network client is treated as an anonymous user with full rights
+    and can use the REST API to add an ExecuteProcess or ExecuteStreamCommand
+    processor that runs operating system commands as the NiFi service user
+    (CWE-306). The patched state runs the same release as it ships: HTTPS
+    with the single user login.
+  vuln_refs: [VS-MISCONF-APACHE-NIFI-NOAUTH]
+  cwe: [CWE-306]
+  severity: critical
+  class: [misconfig]
+  tags: [apache, nifi, java, unauth, rce, misconfiguration, config-axis, heavy]
+  references:
+    - https://nifi.apache.org/docs/nifi-docs/html/administration-guide.html#security_configuration
+    - https://nifi.apache.org/docs/nifi-docs/html/administration-guide.html#single_user_identity_provider
+    - https://nifi.apache.org/docs/nifi-docs/rest-api/index.html
+    - https://labs.withsecure.com/tools/metasploit-modules-for-rce-in-apache-nifi-and-kong-api-gateway
+    - https://cwe.mitre.org/data/definitions/306.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:apache-nifi-unauth", "nuclei:apache-nifi-rce"]
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: image
+  image: apache/nifi:1.28.1
+  digest: sha256:80a0e6d255d07ab8155175448ba73d0165e8bf1837f092f835488f049a49787d
+
+service:
+  ports:
+    - { container: 8080, protocol: http }
+  healthcheck:
+    tcp: { port: 8080 }
+    timeout: 600s
+
+states:
+  vulnerable:
+    environment:
+      NIFI_WEB_HTTP_PORT: "8080"
+    overlay:
+      - { src: files/common/vs-nifi-probe, dest: /usr/local/bin/vs-nifi-probe, mode: "0755" }
+    verify:
+      - http:
+          method: GET
+          path: /nifi-api/flow/current-user
+          status: 200
+          header_matches: { Content-Type: '^application/json' }
+          body_matches: '"identity":"anonymous","anonymous":true.*"restrictedComponentsPermissions":\{"canRead":true,"canWrite":true\}'
+      - exec:
+          run: /usr/local/bin/vs-nifi-probe
+          expect_exit: 0
+          timeout: 420
+          stdout_matches: '^client: anonymous\nconfig: 200 supportsLogin=false\nwhoami: 200 identity=anonymous anonymous=true\nprocessor: 201 VALID\nconnect: 201\nrun: 200\noutput: vs-nifi-1337 by nifi\ncleanup: connection 200 funnel 200 processor 200 then 404\n$'
+  patched:
+    environment:
+      NIFI_WEB_HTTPS_PORT: "8080"
+      SINGLE_USER_CREDENTIALS_USERNAME: vsadmin
+      SINGLE_USER_CREDENTIALS_PASSWORD: Vs-NiFi-9c2e71ab40d6f385
+    overlay:
+      - { src: files/common/vs-nifi-probe, dest: /usr/local/bin/vs-nifi-probe, mode: "0755" }
+    verify:
+      - exec:
+          run: /usr/local/bin/vs-nifi-probe
+          expect_exit: 0
+          timeout: 420
+          stdout_matches: '^client: anonymous\nconfig: 200 supportsLogin=true\nwhoami: 401\nprocessor: 401\n$'
+      - exec:
+          run: /usr/local/bin/vs-nifi-probe --user vsadmin --password vs-wrong-password
+          expect_exit: 0
+          timeout: 420
+          stdout_matches: '^client: vsadmin\nconfig: 200 supportsLogin=true\nlogin: 400\n$'
+      - exec:
+          run: /usr/local/bin/vs-nifi-probe --user vsadmin --password Vs-NiFi-9c2e71ab40d6f385
+          expect_exit: 0
+          timeout: 420
+          stdout_matches: '^client: vsadmin\nconfig: 200 supportsLogin=true\nlogin: 201\nwhoami: 200 identity=vsadmin anonymous=false\nprocessor: 201 VALID\nconnect: 201\nrun: 200\noutput: vs-nifi-1337 by nifi\ncleanup: connection 200 funnel 200 processor 200 then 404\n$'

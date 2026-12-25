@@ -1,0 +1,123 @@
+#!/bin/bash
+# Verify probe, run inside the target container against the NiFi REST API on
+# the container's own hostname (not loopback), as a network client would use
+# it. curl and jq come with the image.
+#
+#   vs-nifi-probe                             no credentials
+#   vs-nifi-probe --user NAME --password PW   signs in at /access/token first
+#
+#  config:    /access/config, whether NiFi offers a login at all
+#  login:     only with --user: the status of the token request
+#  whoami:    /flow/current-user, who NiFi takes the client for
+#  processor: creates an ExecuteProcess processor in the root group
+#  connect:   creates a funnel and queues the processor's output in front of it
+#  run:       runs the processor once
+#  output:    what the command printed, read back from the queue over the API
+#  cleanup:   empties the queue and deletes connection, funnel and processor
+#
+# The command is  sh -c 'echo vs-nifi-$((7*191)) by $(id -un)' . It writes no
+# file and opens no connection. The probe stops at the first refused step.
+set -u
+U=""; P=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --user) U=$2; shift 2 ;;
+    --password) P=$2; shift 2 ;;
+    *) echo "usage: $0 [--user NAME --password PW]"; exit 2 ;;
+  esac
+done
+if [ -n "${NIFI_WEB_HTTP_PORT:-}" ]; then
+  B="http://$(hostname):$NIFI_WEB_HTTP_PORT/nifi-api"
+else
+  B="https://$(hostname):${NIFI_WEB_HTTPS_PORT:-8443}/nifi-api"
+fi
+N=$(date +%s)
+A="X-Vs-Probe: 1"
+
+api() { m=$1; p=$2; shift 2; curl -sk -X "$m" -H "$A" -H 'Content-Type: application/json' -w '\n%{http_code}' "$@" "$B$p"; }
+code() { printf '%s\n' "$1" | tail -n1; }
+body() { printf '%s\n' "$1" | sed '$d'; }
+rev() { body "$(api GET "$1")" | jq -r '.revision.version'; }
+
+for _ in $(seq 1 100); do
+  [ "$(curl -sk -o /dev/null -w '%{http_code}' "$B/access/config")" = 200 ] && break
+  sleep 3
+done
+
+echo "client: ${U:-anonymous}"
+R=$(api GET /access/config)
+echo "config: $(code "$R") supportsLogin=$(body "$R" | jq -r '.config.supportsLogin' 2>/dev/null)"
+
+if [ -n "$U" ]; then
+  R=$(curl -sk -X POST -w '\n%{http_code}' --data-urlencode "username=$U" --data-urlencode "password=$P" "$B/access/token")
+  echo "login: $(code "$R")"
+  [ "$(code "$R")" = 201 ] || exit 0
+  A="Authorization: Bearer $(body "$R")"
+fi
+
+R=$(api GET /flow/current-user)
+K=$(code "$R")
+if [ "$K" = 200 ]; then
+  echo "whoami: 200 identity=$(body "$R" | jq -r '.identity') anonymous=$(body "$R" | jq -r '.anonymous')"
+else
+  echo "whoami: $K"
+fi
+
+R=$(api POST /process-groups/root/processors -d "$(jq -n --arg name "vs-probe-$N" \
+  '{revision:{version:0},component:{type:"org.apache.nifi.processors.standard.ExecuteProcess",name:$name,position:{x:0,y:0},config:{properties:{"Command":"sh","Command Arguments":"-c;echo vs-nifi-$((7*191)) by $(id -un)","Argument Delimiter":";"},schedulingPeriod:"1 day"}}}')")
+K=$(code "$R")
+if [ "$K" != 201 ]; then echo "processor: $K"; exit 0; fi
+PID=$(body "$R" | jq -r '.id')
+ROOT=$(body "$R" | jq -r '.component.parentGroupId')
+
+R=$(api POST "/process-groups/$ROOT/funnels" -d '{"revision":{"version":0},"component":{"position":{"x":0,"y":200}}}')
+FID=$(body "$R" | jq -r '.id')
+R=$(api POST "/process-groups/$ROOT/connections" -d "$(jq -n --arg pid "$PID" --arg fid "$FID" --arg root "$ROOT" \
+  '{revision:{version:0},component:{source:{id:$pid,groupId:$root,type:"PROCESSOR"},destination:{id:$fid,groupId:$root,type:"FUNNEL"},selectedRelationships:["success"]}}')")
+CID=$(body "$R" | jq -r '.id')
+K=$(code "$R")
+
+for _ in $(seq 1 20); do
+  R=$(api GET "/processors/$PID")
+  S=$(body "$R" | jq -r '.component.validationStatus')
+  [ "$S" != VALIDATING ] && break
+  sleep 1
+done
+echo "processor: 201 $S"
+echo "connect: $K"
+
+R=$(api PUT "/processors/$PID/run-status" -d "{\"revision\":{\"version\":$(body "$R" | jq -r '.revision.version')},\"state\":\"RUN_ONCE\"}")
+echo "run: $(code "$R")"
+
+OUT=""
+for _ in $(seq 1 20); do
+  L=$(body "$(api POST "/flowfile-queues/$CID/listing-requests")" | jq -r '.listingRequest.id')
+  for _ in $(seq 1 10); do
+    R=$(api GET "/flowfile-queues/$CID/listing-requests/$L")
+    [ "$(body "$R" | jq -r '.listingRequest.finished')" = true ] && break
+    sleep 1
+  done
+  F=$(body "$R" | jq -r '.listingRequest.flowFileSummaries[0].uuid // empty')
+  api DELETE "/flowfile-queues/$CID/listing-requests/$L" >/dev/null
+  if [ -n "$F" ]; then
+    OUT=$(curl -sk -H "$A" "$B/flowfile-queues/$CID/flowfiles/$F/content")
+    break
+  fi
+  sleep 2
+done
+echo "output: ${OUT:-none}"
+
+for _ in $(seq 1 20); do
+  [ "$(body "$(api GET "/processors/$PID")" | jq -r '.component.state')" = STOPPED ] && break
+  sleep 1
+done
+D=$(body "$(api POST "/flowfile-queues/$CID/drop-requests")" | jq -r '.dropRequest.id')
+for _ in $(seq 1 20); do
+  [ "$(body "$(api GET "/flowfile-queues/$CID/drop-requests/$D")" | jq -r '.dropRequest.finished')" = true ] && break
+  sleep 1
+done
+api DELETE "/flowfile-queues/$CID/drop-requests/$D" >/dev/null
+K1=$(code "$(api DELETE "/connections/$CID?version=$(rev "/connections/$CID")")")
+K2=$(code "$(api DELETE "/funnels/$FID?version=$(rev "/funnels/$FID")")")
+K3=$(code "$(api DELETE "/processors/$PID?version=$(rev "/processors/$PID")")")
+echo "cleanup: connection $K1 funnel $K2 processor $K3 then $(code "$(api GET "/processors/$PID")")"
