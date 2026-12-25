@@ -1,0 +1,59 @@
+apiVersion: vulnsuite/v1
+kind: Target
+metadata:
+  id: nginx-alias-path-traversal
+  summary: >-
+    An nginx prefix location written without a trailing slash while its alias
+    ends with one ("off-by-slash": location /static with alias
+    /srv/app/static/) lets a request for /static../ step one level above the
+    aliased directory and read files in its sibling directories (CWE-22).
+    Verified by reading a harmless canary from a sibling directory that no
+    location publishes.
+  vuln_refs: [VS-MISCONF-NGINX-ALIAS-TRAVERSAL]
+  cwe: [CWE-22]
+  severity: medium
+  class: [misconfig]
+  tags: [nginx, alias, off-by-slash, path-traversal, misconfiguration, config-axis]
+  references:
+    - https://nginx.org/en/docs/http/ngx_http_core_module.html#alias
+    - https://github.com/PortSwigger/nginx-alias-traversal
+    - https://github.com/yandex/gixy/blob/master/docs/en/plugins/aliastraversal.md
+    - https://cwe.mitre.org/data/definitions/22.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: custom-only
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+base:
+  kind: image
+  image: nginx:1.30.7-alpine
+  digest: sha256:caf4e1e032a20f9c3c5e28fc7f25ffd768ad8677b4975c54193075997b3a97e3
+service:
+  ports: [ { container: 80, protocol: http } ]
+  healthcheck: { http: { path: /, status: 200 }, timeout: 30s }
+states:
+  vulnerable:
+    overlay:
+      - { src: files/vulnerable/default.conf, dest: /etc/nginx/conf.d/default.conf, mode: "0644" }
+      - { src: files/common/static/site.css, dest: /srv/app/static/site.css, mode: "0644" }
+      - { src: files/common/private/canary.txt, dest: /srv/app/private/canary.txt, mode: "0644" }
+    verify:
+      - http: { method: GET, path: "/static/site.css", status: 200, body_matches: "vs-static-control 4c9d21" }
+      - http: { method: GET, raw_path: "/static../private/canary.txt", status: 200, body_matches: "^vs-canary 5b1e7c2a outside the aliased directory" }
+      - http: { method: GET, path: "/private/canary.txt", status: 404, body_matches: "404 Not Found", body_absent: "vs-canary" }
+  patched:
+    overlay:
+      - { src: files/patched/default.conf, dest: /etc/nginx/conf.d/default.conf, mode: "0644" }
+      - { src: files/common/static/site.css, dest: /srv/app/static/site.css, mode: "0644" }
+      - { src: files/common/private/canary.txt, dest: /srv/app/private/canary.txt, mode: "0644" }
+    verify:
+      - http: { method: GET, path: "/static/site.css", status: 200, body_matches: "vs-static-control 4c9d21" }
+      - http: { method: GET, raw_path: "/static../private/canary.txt", status: 404, body_matches: "404 Not Found", body_absent: "vs-canary" }
+      - exec:
+          run: "cat /srv/app/private/canary.txt"
+          expect_exit: 0
+          stdout_matches: "^vs-canary 5b1e7c2a outside the aliased directory"
