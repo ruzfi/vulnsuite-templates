@@ -1,0 +1,1 @@
+vs-canary 5b1e7c2a outside the aliased directory
