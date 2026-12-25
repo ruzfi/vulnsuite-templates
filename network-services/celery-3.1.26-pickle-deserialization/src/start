@@ -1,0 +1,7 @@
+#!/bin/sh
+# vulnsuite launcher, the same file in both states: relays port 6379 to the
+# Redis broker sidecar and runs one Celery worker with the release's default
+# settings. The worker's output also goes to /var/log/celery/worker.out.
+set -eu
+python /usr/local/bin/vs-broker-relay &
+celery -A vsapp worker --loglevel=INFO --concurrency=2 2>&1 | tee /var/log/celery/worker.out
