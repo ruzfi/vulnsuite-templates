@@ -1,0 +1,8 @@
+#!/bin/bash
+# Verify helper, run inside the target container. Sends one authenticated
+# request per demo account of the security plugin, each with the password the
+# demo configuration ships (the account name), and prints the HTTP status.
+for u in admin kibanaserver kibanaro logstash readall snapshotrestore anomalyadmin; do
+  code=$(curl -sk -m 15 -o /dev/null -w '%{http_code}' -u "$u:$u" https://127.0.0.1:9200/_plugins/_security/authinfo)
+  echo "$u/$u: $code"
+done
