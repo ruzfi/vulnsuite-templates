@@ -1,0 +1,114 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: emqx-default-login
+  summary: >-
+    EMQX MQTT broker whose dashboard (18083) still has the administrator
+    account it creates on first start, admin with the password public. Anyone
+    who reaches the dashboard logs in with the well-known pair and gets a
+    token for the whole REST API, which is full administration of the broker:
+    dashboard users, API keys, listeners, authentication, rules and connected
+    clients (CWE-1392). The patched state starts the same image with
+    dashboard.default_password set to a long random value, nothing else.
+    Verified benignly by listing the dashboard users and by creating, reading
+    back and deleting one unused dashboard user.
+  vuln_refs: [VS-MISCONF-EMQX-DEFAULT-LOGIN]
+  cwe: [CWE-1392]
+  severity: high
+  class: [misconfig, default-login]
+  tags: [emqx, mqtt, erlang, message-broker, dashboard, default-credentials, misconfiguration, config-axis]
+  references:
+    - https://docs.emqx.com/en/emqx/latest/guides/dashboard/introduction.html
+    - https://docs.emqx.com/en/emqx/latest/guides/configuration/dashboard.html
+    - https://docs.emqx.com/en/emqx/latest/guides/api.html
+    - https://github.com/emqx/emqx/blob/v5.8.9/apps/emqx_dashboard/src/emqx_dashboard_schema.erl
+    - https://hub.docker.com/r/emqx/emqx
+    - https://cwe.mitre.org/data/definitions/1392.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:emqx-default-login"]
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: image
+  image: emqx/emqx:5.8.9
+  digest: sha256:35b46f7aa7a0d51f3959e4344221ac5ec7f948b03e43099286b6c40a07bb393b
+
+service:
+  ports:
+    - { container: 18083, protocol: http }
+  healthcheck:
+    http: { path: /api/v5/status, status: 200 }
+    timeout: 180s
+
+states:
+  vulnerable:
+    overlay:
+      - { src: files/common/vs-emqx-probe, dest: /usr/local/bin/vs-emqx-probe, mode: "0755" }
+    verify:
+      - http:
+          path: /api/v5/users
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic Realm="emqx-dashboard"$' }
+          body_matches: '"code":"AUTHORIZATION_HEADER_ERROR"'
+          body_absent: username
+      - http:
+          method: POST
+          path: /api/v5/login
+          headers: { Content-Type: application/json }
+          body: '{"username":"admin","password":"vs-wrong"}'
+          status: 401
+          body_matches: '^\{"code":"BAD_USERNAME_OR_PWD","message":"Auth failed"\}$'
+      - http:
+          method: POST
+          path: /api/v5/login
+          headers: { Content-Type: application/json }
+          body: '{"username":"admin","password":"public"}'
+          status: 200
+          header_matches: { Content-Type: "^application/json" }
+          body_matches: '"token":"eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+"'
+      - exec:
+          run: /usr/local/bin/vs-emqx-probe
+          expect_exit: 0
+          timeout: 60
+          stdout_matches: '^no token: users=401 create=401\ndefault admin/public: login=200 version=5\.8\.9 edition=ce\ndefault token: users=200 \[admin\]\ndefault token: create vs_probe=200 listed=\[admin vs_probe\] delete=204 after=\[admin\]\ndefault token: logout=204 reuse=401\nchanged password: not set\n$'
+  patched:
+    environment:
+      EMQX_DASHBOARD__DEFAULT_PASSWORD: "Vs-3mQ8xT2vLr7Kd9Bn5Wc4"
+    overlay:
+      - { src: files/common/vs-emqx-probe, dest: /usr/local/bin/vs-emqx-probe, mode: "0755" }
+    verify:
+      - http:
+          path: /api/v5/users
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic Realm="emqx-dashboard"$' }
+          body_matches: '"code":"AUTHORIZATION_HEADER_ERROR"'
+          body_absent: username
+      - http:
+          method: POST
+          path: /api/v5/login
+          headers: { Content-Type: application/json }
+          body: '{"username":"admin","password":"public"}'
+          status: 401
+          body_matches: '^\{"code":"BAD_USERNAME_OR_PWD","message":"Auth failed"\}$'
+          body_absent: token
+      - http:
+          method: POST
+          path: /api/v5/login
+          headers: { Content-Type: application/json }
+          body: '{"username":"admin","password":"Vs-3mQ8xT2vLr7Kd9Bn5Wc4"}'
+          status: 200
+          header_matches: { Content-Type: "^application/json" }
+          body_matches: '"token":"eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+"'
+      - exec:
+          run: /usr/local/bin/vs-emqx-probe
+          expect_exit: 0
+          timeout: 60
+          stdout_matches: '^no token: users=401 create=401\ndefault admin/public: login=401 \[BAD_USERNAME_OR_PWD\]\nchanged password: login=200 version=5\.8\.9 edition=ce\nchanged token: users=200 \[admin\]\nchanged token: logout=204 reuse=401\n$'

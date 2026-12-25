@@ -1,0 +1,60 @@
+#!/bin/sh
+B=http://127.0.0.1:18083/api/v5
+J='Content-Type: application/json'
+O=$(mktemp)
+trap 'rm -f "$O"' EXIT
+
+req() {
+  curl -s -m 10 -o "$O" -w '%{http_code}' "$@"
+}
+
+field() {
+  sed -n "s/.*\"$1\":\"\([^\"]*\)\".*/\1/p" "$O"
+}
+
+names() {
+  grep -o '"username":"[^"]*"' "$O" | sed 's/.*:"\(.*\)"/\1/' | sort | tr '\n' ' ' | sed 's/ $//'
+}
+
+login() {
+  c=$(req -H "$J" -d "{\"username\":\"admin\",\"password\":\"$2\"}" "$B/login")
+  TOKEN=$(field token)
+  if [ "$c" = 200 ] && [ -n "$TOKEN" ]; then
+    echo "$1: login=$c version=$(field version) edition=$(field edition)"
+  else
+    TOKEN=
+    echo "$1: login=$c [$(field code)]"
+  fi
+}
+
+c1=$(req "$B/users")
+c2=$(req -H "$J" -d '{"username":"vs_probe","password":"Vs-probe-7Qm2xL9aRt4","description":"vulnsuite verify probe"}' "$B/users")
+echo "no token: users=$c1 create=$c2"
+
+login "default admin/public" public
+if [ -n "$TOKEN" ]; then
+  A="Authorization: Bearer $TOKEN"
+  c=$(req -H "$A" "$B/users")
+  echo "default token: users=$c [$(names)]"
+  c=$(req -H "$A" -H "$J" -d '{"username":"vs_probe","password":"Vs-probe-7Qm2xL9aRt4","description":"vulnsuite verify probe"}' "$B/users")
+  req -H "$A" "$B/users" >/dev/null
+  l=$(names)
+  d=$(req -X DELETE -H "$A" "$B/users/vs_probe")
+  req -H "$A" "$B/users" >/dev/null
+  echo "default token: create vs_probe=$c listed=[$l] delete=$d after=[$(names)]"
+  c=$(req -H "$A" -H "$J" -d '{"username":"admin"}' "$B/logout")
+  echo "default token: logout=$c reuse=$(req -H "$A" "$B/users")"
+fi
+
+if [ -n "$EMQX_DASHBOARD__DEFAULT_PASSWORD" ]; then
+  login "changed password" "$EMQX_DASHBOARD__DEFAULT_PASSWORD"
+  if [ -n "$TOKEN" ]; then
+    A="Authorization: Bearer $TOKEN"
+    c=$(req -H "$A" "$B/users")
+    echo "changed token: users=$c [$(names)]"
+    c=$(req -H "$A" -H "$J" -d '{"username":"admin"}' "$B/logout")
+    echo "changed token: logout=$c reuse=$(req -H "$A" "$B/users")"
+  fi
+else
+  echo "changed password: not set"
+fi
