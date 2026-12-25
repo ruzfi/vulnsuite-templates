@@ -1,0 +1,84 @@
+#!/bin/sh
+# Verify probe for the executor's RESTful API on port 9999, run inside the
+# container against its non-loopback address.
+#
+#   vs-xxl-probe           anonymous client. Follows up on the GLUE_SHELL job
+#                          (job id 71337) that the http verify probe sent to
+#                          /run without a token: waits for the marker file the
+#                          job's script would write.
+#   vs-xxl-probe <token>   control. Sends the same job itself with the
+#                          XXL-JOB-ACCESS-TOKEN header, then does the same.
+#
+# In both modes it then asks the executor to drop the job thread (/kill) and
+# removes the marker and the files the job left under the executor's log path
+# (script, job log, pending result callback).
+set -u
+token="${1:-}"
+ip="$(hostname -i | awk '{print $1}')"
+api="http://$ip:9999"
+marker=/tmp/vs-xxl-job-marker
+logs=/data/applogs/xxl-job/jobhandler
+job=71337
+stamp=0000019b52ce240000000000000116a9
+wait_s=5
+
+call() {
+  if [ -n "$token" ]; then
+    curl -s -m 5 -X POST -H 'Content-Type: application/json' -H "XXL-JOB-ACCESS-TOKEN: $token" -d "$2" "$api$1"
+  else
+    curl -s -m 5 -X POST -H 'Content-Type: application/json' -d "$2" "$api$1"
+  fi
+}
+
+# A pending callback file is a Java-serialized list of results; ours carries
+# the job's logDateTime and logId as two consecutive big-endian longs.
+ours() {
+  [ -f "$1" ] && od -An -v -tx1 "$1" | tr -d ' \n' | grep -q "$stamp"
+}
+
+clean() {
+  rm -f "$marker" "$logs/gluesource/${job}_"*.sh "$logs"/*/"$job.log"
+  for f in "$logs"/callbacklog/*.log; do
+    ours "$f" && rm -f "$f"
+  done
+}
+
+left() {
+  n=0
+  for f in "$marker" "$logs/gluesource/${job}_"*.sh "$logs"/*/"$job.log"; do
+    [ -e "$f" ] && n=$((n + 1))
+  done
+  for f in "$logs"/callbacklog/*.log; do
+    ours "$f" && n=$((n + 1))
+  done
+  echo "$n"
+}
+
+if [ -n "$token" ]; then echo "client: token"; else echo "client: anonymous"; fi
+case "$ip" in 127.*|"") echo "target: non-loopback no" ;; *) echo "target: non-loopback yes" ;; esac
+echo "beat: $(call /beat '')"
+
+if [ -n "$token" ]; then
+  wait_s=15
+  src='echo vs-xxl-job-$((7*191)) by $(id -un) > /tmp/vs-xxl-job-marker'
+  echo "run: $(call /run "{\"jobId\":$job,\"executorHandler\":\"\",\"executorParams\":\"\",\"executorBlockStrategy\":\"SERIAL_EXECUTION\",\"executorTimeout\":0,\"logId\":$job,\"logDateTime\":1766620800000,\"glueType\":\"GLUE_SHELL\",\"glueSource\":\"$src\",\"glueUpdatetime\":1766620800000,\"broadcastIndex\":0,\"broadcastTotal\":1}")"
+fi
+
+n=0
+until [ -s "$marker" ] || [ "$n" -ge "$wait_s" ]; do
+  n=$((n + 1)); sleep 1
+done
+if [ -s "$marker" ]; then
+  echo "marker: $(cat "$marker")"
+else
+  echo "marker: absent"
+fi
+if ls "$logs/gluesource/${job}_"*.sh >/dev/null 2>&1; then echo "script: stored"; else echo "script: none"; fi
+
+sleep 1
+echo "kill: $(call /kill "{\"jobId\":$job}")"
+sleep 1
+clean
+sleep 2
+clean
+echo "cleanup: $(left) files left"
