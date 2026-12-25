@@ -1,0 +1,111 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: tomcat-manager-default-login
+  summary: >-
+    Apache Tomcat with the Manager application opened to every address (the
+    RemoteCIDRValve that ships in the manager's context.xml commented out) and
+    a tomcat / tomcat account holding the manager-gui and manager-script
+    roles. Anyone who reaches port 8080 logs in with the well-known pair and
+    deploys a WAR through the manager, which is code execution as the Tomcat
+    process (CWE-1392, CWE-521). The patched state restores the shipped valve,
+    so the manager answers loopback only, and replaces the password with a
+    long random one. Verified benignly by deploying, fetching and undeploying
+    a WAR that holds one static text file.
+  vuln_refs: [VS-MISCONF-TOMCAT-MANAGER-DEFAULT-LOGIN]
+  cwe: [CWE-1392, CWE-521]
+  severity: critical
+  class: [misconfig, default-login]
+  tags: [tomcat, apache, java, manager, default-credentials, war-deploy, rce, misconfiguration, config-axis]
+  references:
+    - https://tomcat.apache.org/tomcat-10.1-doc/manager-howto.html#Configuring_Manager_Application_Access
+    - https://tomcat.apache.org/tomcat-10.1-doc/security-howto.html#Manager_application
+    - https://cwe.mitre.org/data/definitions/1392.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:tomcat-default-login", "nuclei:apache-tomcat-exposed"]
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: build
+  context: src
+
+requires:
+  arch: [amd64, arm64]
+
+service:
+  ports:
+    - { container: 8080, protocol: http }
+  healthcheck:
+    http: { path: /, status: 200 }
+    timeout: 120s
+
+states:
+  vulnerable:
+    verify:
+      - http:
+          method: GET
+          path: "/"
+          status: 200
+          body_matches: "<title>Apache Tomcat/10\\.1\\.63</title>"
+      - http:
+          method: GET
+          path: "/manager/html"
+          status: 401
+          header_matches: { WWW-Authenticate: 'Basic realm="Tomcat Manager Application"' }
+          body_absent: "Server Information"
+      - http:
+          method: GET
+          path: "/manager/text/list"
+          status: 401
+          header_matches: { WWW-Authenticate: 'Basic realm="Tomcat Manager Application"' }
+          body_absent: "Listed applications"
+      - http:
+          method: GET
+          path: "/manager/text/list"
+          headers:
+            Authorization: "Basic dG9tY2F0OnRvbWNhdA=="
+          status: 200
+          body_matches: "^OK - Listed applications for virtual host \\[localhost\\]\\r?\\n(.*\\n)*/manager:running:\\d+:manager"
+      - exec:
+          run: "/opt/vs/vs-manager-probe.sh"
+          expect_exit: 0
+          stdout_matches: '^remote: root=200 html-nocred=401 text-nocred=401 html-wrong=401\nremote weak: html=200 list=200 \[OK - Listed applications for virtual host \[localhost\]\]\nremote weak: deploy=200 \[OK - Deployed application at context path \[/vsprobe\]\]\nremote: marker=200 \[vs-manager-deploy-marker-1337\]\nremote weak: undeploy=200 \[OK - Undeployed application at context path \[/vsprobe\]\]\nremote: marker-after=404\nloopback: html-nocred=401 list-weak=200 deploy-weak=200 undeploy-weak=200\nloopback strong: list=401 \[none\] vsprobe=absent\n$'
+          timeout: 120
+  patched:
+    overlay:
+      - { src: files/patched/tomcat-users.xml, dest: tomcat-users.xml }
+      - { src: files/patched/manager-context.xml, dest: manager-context.xml }
+    verify:
+      - http:
+          method: GET
+          path: "/"
+          status: 200
+          body_matches: "<title>Apache Tomcat/10\\.1\\.63</title>"
+      - http:
+          method: GET
+          path: "/manager/html"
+          status: 403
+          body_matches: "<title>403 Access Denied</title>"
+          header_absent: [WWW-Authenticate]
+          body_absent: "Server Information"
+      - http:
+          method: GET
+          path: "/manager/text/list"
+          headers:
+            Authorization: "Basic dG9tY2F0OnRvbWNhdA=="
+          status: 403
+          body_matches: "<title>403 Access Denied</title>"
+          body_absent: "Listed applications"
+      - exec:
+          run: "/opt/vs/vs-manager-probe.sh"
+          expect_exit: 0
+          stdout_matches: '^remote: root=200 html-nocred=403 text-nocred=403 html-wrong=403\nremote weak: html=403 list=403 \[none\]\nremote weak: deploy=403 \[none\]\nremote: marker=404 \[none\]\nremote weak: undeploy=403 \[none\]\nremote: marker-after=404\nloopback: html-nocred=401 list-weak=401 deploy-weak=401 undeploy-weak=401\nloopback strong: list=200 \[OK - Listed applications for virtual host \[localhost\]\] vsprobe=absent\n$'
+          timeout: 120
