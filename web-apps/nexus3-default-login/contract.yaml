@@ -1,0 +1,190 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: nexus3-default-login
+  summary: >-
+    Sonatype Nexus Repository Manager 3 OSS whose built-in administrator
+    still has the password every installation of this release line starts
+    with, admin / admin123. Nothing asks for a new one: the pair is accepted
+    by the web interface and by HTTP basic authentication on every REST
+    route. Anyone who reaches port 8081 is therefore the repository
+    administrator: all hosted and proxied components (read, overwrite,
+    delete), users and roles, the system information, the task scheduler and
+    the script API, which runs Groovy inside the server (CWE-1392). The
+    patched state is the same image with the administrator password changed
+    once after the first start, nothing else. Verified benignly by reading
+    the system information, the task list and the server's own health check
+    and by storing, reading and deleting one script that is never run.
+  vuln_refs: [VS-MISCONF-NEXUS3-DEFAULT-LOGIN]
+  cwe: [CWE-1392]
+  severity: critical
+  class: [misconfig, default-login]
+  tags: [sonatype, nexus, repository-manager, java, artifact-repository, default-credentials, misconfiguration, config-axis]
+  references:
+    - https://help.sonatype.com/en/securing-nexus-repository-manager.html
+    - https://help.sonatype.com/en/users.html
+    - https://help.sonatype.com/en/script-api.html
+    - https://hub.docker.com/r/sonatype/nexus3
+    - https://cwe.mitre.org/data/definitions/1392.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:nexus-default-login"]
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    platform: linux/amd64
+    states: [vulnerable, patched]
+
+requires:
+  arch: [amd64]
+  emulation: true
+
+base:
+  kind: image
+  image: sonatype/nexus3:3.16.2
+  digest: sha256:ecc668cad409b1b2a5c1aa1bf952576c4772164811f420938027b5b113351d10
+
+service:
+  ports:
+    - { container: 8081, protocol: http }
+  environment:
+    INSTALL4J_ADD_VM_PARAMS: "-Xms512m -Xmx1g -XX:MaxDirectMemorySize=1g -Djava.util.prefs.userRoot=/nexus-data/javaprefs"
+  healthcheck:
+    http: { path: /service/rest/v1/repositories, status: 200 }
+    timeout: 420s
+
+states:
+  vulnerable:
+    overlay:
+      - { src: files/common/vs-seed.sh, dest: /opt/vulnsuite/vs-seed.sh, mode: "0755" }
+    seed:
+      - run: "sh /opt/vulnsuite/vs-seed.sh"
+    verify:
+      - http:
+          path: /service/rest/v1/status
+          status: 200
+          header_matches: { Server: '^Nexus/3\.16\.2-01 \(OSS\)$' }
+      - http:
+          path: /service/rest/v1/script
+          status: 403
+          body_absent: '^\['
+      - http:
+          path: /service/rest/v1/script
+          headers: { Authorization: "Basic YWRtaW46dnMtd3Jvbmc=" }
+          status: 401
+          header_matches: { WWW-Authenticate: 'BASIC realm="Sonatype Nexus Repository Manager"' }
+      - http:
+          path: /service/rest/atlas/system-information
+          headers: { Authorization: "Basic YWRtaW46dnMtd3Jvbmc=" }
+          status: 401
+          body_absent: nexus-status
+      - http:
+          path: /service/rest/atlas/system-information
+          headers: { Authorization: "Basic YWRtaW46YWRtaW4xMjM=" }
+          status: 200
+          header_matches: { Content-Type: "^application/json" }
+          body_matches: '"nexus-status" : \{\s*"version" : "3\.16\.2-01",\s*"edition" : "OSS"'
+      - http:
+          path: /service/rest/v1/tasks
+          headers: { Authorization: "Basic YWRtaW46YWRtaW4xMjM=" }
+          status: 200
+          body_matches: '"type" : "repository\.cleanup"'
+      - http:
+          path: /service/metrics/healthcheck
+          headers: { Authorization: "Basic YWRtaW46YWRtaW4xMjM=" }
+          status: 500
+          body_matches: '"Default Admin Credentials":\{"healthy":false,"message":"The default admin credentials have not been changed'
+      - http:
+          method: POST
+          path: /service/rest/v1/script
+          headers:
+            Authorization: "Basic YWRtaW46YWRtaW4xMjM="
+            Content-Type: application/json
+          body: '{"name":"vs-probe","type":"groovy","content":"1"}'
+          status: 204
+          header_absent: [WWW-Authenticate]
+      - http:
+          path: /service/rest/v1/script/vs-probe
+          headers: { Authorization: "Basic YWRtaW46YWRtaW4xMjM=" }
+          status: 200
+          body_matches: '^\{\s*"name" : "vs-probe",\s*"content" : "1",\s*"type" : "groovy"\s*\}$'
+      - http:
+          method: DELETE
+          path: /service/rest/v1/script/vs-probe
+          headers: { Authorization: "Basic YWRtaW46YWRtaW4xMjM=" }
+          status: 204
+          header_absent: [WWW-Authenticate]
+      - http:
+          path: /service/rest/v1/script
+          headers: { Authorization: "Basic YWRtaW46YWRtaW4xMjM=" }
+          status: 200
+          body_matches: '^\[ \]$'
+  patched:
+    overlay:
+      - { src: files/common/vs-seed.sh, dest: /opt/vulnsuite/vs-seed.sh, mode: "0755" }
+    seed:
+      - run: "sh /opt/vulnsuite/vs-seed.sh change-password"
+    verify:
+      - http:
+          path: /service/rest/v1/status
+          status: 200
+          header_matches: { Server: '^Nexus/3\.16\.2-01 \(OSS\)$' }
+      - http:
+          path: /service/rest/v1/script
+          status: 403
+          body_absent: '^\['
+      - http:
+          path: /service/rest/atlas/system-information
+          headers: { Authorization: "Basic YWRtaW46dnMtd3Jvbmc=" }
+          status: 401
+          body_absent: nexus-status
+      - http:
+          path: /service/rest/atlas/system-information
+          headers: { Authorization: "Basic YWRtaW46YWRtaW4xMjM=" }
+          status: 401
+          header_matches: { WWW-Authenticate: 'BASIC realm="Sonatype Nexus Repository Manager"' }
+          body_absent: nexus-status
+      - http:
+          path: /service/rest/v1/tasks
+          headers: { Authorization: "Basic YWRtaW46YWRtaW4xMjM=" }
+          status: 401
+          body_absent: repository\.cleanup
+      - http:
+          path: /service/metrics/healthcheck
+          headers: { Authorization: "Basic YWRtaW46YWRtaW4xMjM=" }
+          status: 401
+          body_absent: Default Admin Credentials
+      - http:
+          method: POST
+          path: /service/rest/v1/script
+          headers:
+            Authorization: "Basic YWRtaW46YWRtaW4xMjM="
+            Content-Type: application/json
+          body: '{"name":"vs-probe","type":"groovy","content":"1"}'
+          status: 401
+          header_matches: { WWW-Authenticate: 'BASIC realm="Sonatype Nexus Repository Manager"' }
+      - http:
+          path: /service/rest/atlas/system-information
+          headers: { Authorization: "Basic YWRtaW46VnMtN25LM3BXOXhRMm1aNXRSOGNMNGg=" }
+          status: 200
+          header_matches: { Content-Type: "^application/json" }
+          body_matches: '"nexus-status" : \{\s*"version" : "3\.16\.2-01",\s*"edition" : "OSS"'
+      - http:
+          path: /service/rest/v1/tasks
+          headers: { Authorization: "Basic YWRtaW46VnMtN25LM3BXOXhRMm1aNXRSOGNMNGg=" }
+          status: 200
+          body_matches: '"type" : "repository\.cleanup"'
+      - http:
+          path: /service/metrics/healthcheck
+          headers: { Authorization: "Basic YWRtaW46VnMtN25LM3BXOXhRMm1aNXRSOGNMNGg=" }
+          status: 200
+          body_matches: '"Default Admin Credentials":\{"healthy":true\}'
+      - http:
+          path: /service/rest/v1/script
+          headers: { Authorization: "Basic YWRtaW46VnMtN25LM3BXOXhRMm1aNXRSOGNMNGg=" }
+          status: 200
+          body_matches: '^\[ \]$'
