@@ -1,0 +1,176 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: alibaba-canal-admin-default-login
+  summary: >-
+    Canal Admin, the management console of Alibaba's Canal MySQL binlog
+    replication project, whose built-in administrator still has the password
+    the install schema ships, admin / 123456. canal_manager.sql creates that
+    account and the console never asks for a new password, so anyone who
+    reaches port 8089 logs in with the well-known pair and controls every
+    Canal server and instance registered with the console, including the
+    instance configurations, which hold the credentials of the replicated
+    source databases (CWE-1392). The patched state is the same image and
+    database with the administrator's password changed through the console's
+    own change-password API, nothing else. Verified benignly by logging in
+    and reading the account, the cluster list and one seeded instance
+    configuration; nothing is created, changed or started by the probes.
+  vuln_refs: [VS-MISCONF-ALIBABA-CANAL-ADMIN-DEFAULT-LOGIN]
+  cwe: [CWE-1392]
+  severity: critical
+  class: [misconfig, default-login]
+  tags: [canal, canal-admin, alibaba, java, mysql, binlog, default-credentials, misconfiguration, config-axis, multi-arch]
+  references:
+    - https://github.com/alibaba/canal/wiki/Canal-Admin-QuickStart
+    - https://github.com/alibaba/canal/wiki/Canal-Admin-Docker
+    - https://github.com/alibaba/canal/blob/canal-1.1.8/admin/admin-web/src/main/resources/canal_manager.sql
+    - https://github.com/alibaba/canal/blob/canal-1.1.8/admin/admin-web/src/main/java/com/alibaba/otter/canal/admin/service/impl/UserServiceImpl.java
+    - https://github.com/alibaba/canal/blob/canal-1.1.8/admin/admin-web/src/main/java/com/alibaba/otter/canal/admin/controller/UserController.java
+    - https://hub.docker.com/r/canal/canal-admin
+    - https://cwe.mitre.org/data/definitions/1392.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:canal-default-login"]
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+requires:
+  arch: [amd64, arm64]
+
+base:
+  kind: image
+  image: canal/canal-admin:v1.1.8
+  digest: sha256:4b2ca3215fbbe727e2a52d72d486ab3c8222caca73a9fec4543a8ca8cc4c5094
+
+service:
+  ports:
+    - { container: 8089, protocol: http }
+  environment:
+    canal.adminPasswd: vs-Qm7xR2kLp9Zt4Wc8Hd3N
+    JAVA_OPTS: "-Xms256m -Xmx512m -Xmn128m"
+  healthcheck:
+    http: { path: /, status: 200 }
+    timeout: 300s
+
+states:
+  vulnerable:
+    seed:
+      - run: |
+          set -e
+          b=http://127.0.0.1:8089/api/v1
+          t="$(curl -fsS -m 20 -H 'Content-Type: application/json' -d '{"username":"admin","password":"123456"}' "$b/user/login" | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')"
+          test -n "$t"
+          curl -fsS -m 20 -H 'Content-Type: application/json' -H "X-Token: $t" -d '{"name":"vs-cluster","zkHosts":"127.0.0.1:2181"}' "$b/canal/cluster" | grep -q '"code":20000'
+          curl -fsS -m 20 -H 'Content-Type: application/json' -H "X-Token: $t" -d '{"name":"vs-canary","clusterServerId":"cluster:1","content":"canal.instance.master.address=10.0.0.5:3306\ncanal.instance.dbUsername=canal\ncanal.instance.dbPassword=vs-canary-8c2e5a1f7d\n"}' "$b/canal/instance" | grep -q '"code":20000'
+    verify:
+      - http:
+          path: /
+          status: 200
+          body_matches: '<title>Canal Admin</title>'
+      - http:
+          path: /api/v1/canal/instance/1
+          status: 200
+          body_matches: '^\{"code":50014,"message":"Expired token","data":null\}$'
+          body_absent: vs-canary-8c2e5a1f7d
+      - http:
+          path: /api/v1/canal/instance/1
+          headers: { X-Token: 00000000-0000-4000-8000-000000000000 }
+          status: 200
+          body_matches: '^\{"code":50014,"message":"Expired token","data":null\}$'
+          body_absent: vs-canary-8c2e5a1f7d
+      - http:
+          method: POST
+          path: /api/v1/user/login
+          headers: { Content-Type: application/json }
+          body: '{"username":"admin","password":"vs-wrong"}'
+          status: 200
+          body_matches: '^\{"code":50000,"message":"user:Canal Manager passwd incorrect!","data":null\}$'
+      - http:
+          method: POST
+          path: /api/v1/user/login
+          headers: { Content-Type: application/json }
+          body: '{"username":"admin","password":"123456"}'
+          status: 200
+          body_matches: '^\{"code":20000,"message":null,"data":\{"token":"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"\}\}$'
+      - exec:
+          run: |
+            b=http://127.0.0.1:8089/api/v1
+            r="$(curl -s -m 20 -H 'Content-Type: application/json' -d '{"username":"admin","password":"123456"}' "$b/user/login")"
+            t="$(printf '%s' "$r" | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')"
+            if [ -z "$t" ]; then echo "login admin/123456: refused: $r"; exit 0; fi
+            echo "login admin/123456: token issued"
+            echo "account: $(curl -s -m 20 "$b/user/info?token=$t")"
+            echo "clusters: $(curl -s -m 20 -H "X-Token: $t" "$b/canal/clusters" | sed 's/"modifiedTime":"[^"]*"/"modifiedTime":"(time)"/g')"
+            echo "instance without token: $(curl -s -m 20 "$b/canal/instance/1")"
+            echo "instance with token: $(curl -s -m 20 -H "X-Token: $t" "$b/canal/instance/1" | sed 's/"modifiedTime":"[^"]*"/"modifiedTime":"(time)"/g')"
+          expect_exit: 0
+          timeout: 60
+          stdout_matches: '^login admin/123456: token issued\naccount: \{"code":20000,"message":null,"data":\{"id":1,"username":"admin","password":"","roles":"admin","introduction":null,"avatar":null,"name":"Canal Manager","creationDate":"[^"]+","oldPassword":null\}\}\nclusters: \{"code":20000,"message":null,"data":\[\{"id":1,"name":"vs-cluster","zkHosts":"127\.0\.0\.1:2181","modifiedTime":"\(time\)"\}\]\}\ninstance without token: \{"code":50014,"message":"Expired token","data":null\}\ninstance with token: \{"code":20000,"message":null,"data":\{"id":1,"clusterId":1,[^\n]*"name":"vs-canary","content":"canal\.instance\.master\.address=10\.0\.0\.5:3306\\ncanal\.instance\.dbUsername=canal\\ncanal\.instance\.dbPassword=vs-canary-8c2e5a1f7d\\n",[^\n]*\}\}\n$'
+  patched:
+    seed:
+      - run: |
+          set -e
+          b=http://127.0.0.1:8089/api/v1
+          t="$(curl -fsS -m 20 -H 'Content-Type: application/json' -d '{"username":"admin","password":"123456"}' "$b/user/login" | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')"
+          test -n "$t"
+          curl -fsS -m 20 -H 'Content-Type: application/json' -H "X-Token: $t" -d '{"name":"vs-cluster","zkHosts":"127.0.0.1:2181"}' "$b/canal/cluster" | grep -q '"code":20000'
+          curl -fsS -m 20 -H 'Content-Type: application/json' -H "X-Token: $t" -d '{"name":"vs-canary","clusterServerId":"cluster:1","content":"canal.instance.master.address=10.0.0.5:3306\ncanal.instance.dbUsername=canal\ncanal.instance.dbPassword=vs-canary-8c2e5a1f7d\n"}' "$b/canal/instance" | grep -q '"code":20000'
+          curl -fsS -m 20 -X PUT -H 'Content-Type: application/json' -H "X-Token: $t" -d '{"username":"admin","oldPassword":"123456","password":"Vs-7gR4fN2xLq9Kd5Bm8Wt3"}' "$b/user" | grep -q '"code":20000'
+    verify:
+      - http:
+          path: /
+          status: 200
+          body_matches: '<title>Canal Admin</title>'
+      - http:
+          path: /api/v1/canal/instance/1
+          status: 200
+          body_matches: '^\{"code":50014,"message":"Expired token","data":null\}$'
+          body_absent: vs-canary-8c2e5a1f7d
+      - http:
+          method: POST
+          path: /api/v1/user/login
+          headers: { Content-Type: application/json }
+          body: '{"username":"admin","password":"123456"}'
+          status: 200
+          body_matches: '^\{"code":50000,"message":"user:Canal Manager passwd incorrect!","data":null\}$'
+          body_absent: token
+      - exec:
+          run: |
+            b=http://127.0.0.1:8089/api/v1
+            r="$(curl -s -m 20 -H 'Content-Type: application/json' -d '{"username":"admin","password":"123456"}' "$b/user/login")"
+            t="$(printf '%s' "$r" | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')"
+            if [ -z "$t" ]; then echo "login admin/123456: refused: $r"; exit 0; fi
+            echo "login admin/123456: token issued"
+            echo "account: $(curl -s -m 20 "$b/user/info?token=$t")"
+            echo "clusters: $(curl -s -m 20 -H "X-Token: $t" "$b/canal/clusters" | sed 's/"modifiedTime":"[^"]*"/"modifiedTime":"(time)"/g')"
+            echo "instance without token: $(curl -s -m 20 "$b/canal/instance/1")"
+            echo "instance with token: $(curl -s -m 20 -H "X-Token: $t" "$b/canal/instance/1" | sed 's/"modifiedTime":"[^"]*"/"modifiedTime":"(time)"/g')"
+          expect_exit: 0
+          timeout: 60
+          stdout_matches: '^login admin/123456: refused: \{"code":50000,"message":"user:Canal Manager passwd incorrect!","data":null\}\n$'
+      - http:
+          method: POST
+          path: /api/v1/user/login
+          headers: { Content-Type: application/json }
+          body: '{"username":"admin","password":"Vs-7gR4fN2xLq9Kd5Bm8Wt3"}'
+          status: 200
+          body_matches: '^\{"code":20000,"message":null,"data":\{"token":"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"\}\}$'
+      - exec:
+          run: |
+            b=http://127.0.0.1:8089/api/v1
+            r="$(curl -s -m 20 -H 'Content-Type: application/json' -d '{"username":"admin","password":"Vs-7gR4fN2xLq9Kd5Bm8Wt3"}' "$b/user/login")"
+            t="$(printf '%s' "$r" | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')"
+            if [ -z "$t" ]; then echo "login with the configured password: refused: $r"; exit 0; fi
+            echo "login with the configured password: token issued"
+            echo "account: $(curl -s -m 20 "$b/user/info?token=$t")"
+            echo "clusters: $(curl -s -m 20 -H "X-Token: $t" "$b/canal/clusters" | sed 's/"modifiedTime":"[^"]*"/"modifiedTime":"(time)"/g')"
+            echo "instance with token: $(curl -s -m 20 -H "X-Token: $t" "$b/canal/instance/1" | sed 's/"modifiedTime":"[^"]*"/"modifiedTime":"(time)"/g')"
+          expect_exit: 0
+          timeout: 60
+          stdout_matches: '^login with the configured password: token issued\naccount: \{"code":20000,"message":null,"data":\{"id":1,"username":"admin","password":"","roles":"admin","introduction":null,"avatar":null,"name":"Canal Manager","creationDate":"[^"]+","oldPassword":null\}\}\nclusters: \{"code":20000,"message":null,"data":\[\{"id":1,"name":"vs-cluster","zkHosts":"127\.0\.0\.1:2181","modifiedTime":"\(time\)"\}\]\}\ninstance with token: \{"code":20000,"message":null,"data":\{"id":1,"clusterId":1,[^\n]*"name":"vs-canary","content":"canal\.instance\.master\.address=10\.0\.0\.5:3306\\ncanal\.instance\.dbUsername=canal\\ncanal\.instance\.dbPassword=vs-canary-8c2e5a1f7d\\n",[^\n]*\}\}\n$'
