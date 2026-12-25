@@ -1,0 +1,182 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: grafana-default-login
+  summary: >-
+    Grafana whose built-in administrator still has the password it is created
+    with on first start, admin / admin. The login page asks for a new password
+    after the first browser login but the step can be skipped and the API
+    never asks, so anyone who reaches port 3000 logs in with the well-known
+    pair as Grafana server administrator: users, organisations, data sources
+    and their stored credentials, dashboards, plugins and the server settings
+    (CWE-1392). The patched state starts the same image with
+    GF_SECURITY_ADMIN_PASSWORD set to a long random value, nothing else.
+    Verified benignly by reading the server settings and the organisation
+    users and by creating, reading back and deleting one empty folder.
+  vuln_refs: [VS-MISCONF-GRAFANA-DEFAULT-LOGIN]
+  cwe: [CWE-1392]
+  severity: high
+  class: [misconfig, default-login]
+  tags: [grafana, go, dashboard, monitoring, default-credentials, misconfiguration, config-axis, multi-arch]
+  references:
+    - https://grafana.com/docs/grafana/latest/setup-grafana/sign-in-to-grafana/
+    - https://grafana.com/docs/grafana/latest/setup-grafana/configure-grafana/#admin_password
+    - https://grafana.com/docs/grafana/latest/setup-grafana/configure-docker/
+    - https://hub.docker.com/r/grafana/grafana
+    - https://cwe.mitre.org/data/definitions/1392.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:grafana-default-login"]
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+requires:
+  arch: [amd64, arm64]
+
+base:
+  kind: image
+  image: grafana/grafana:13.4.1
+  digest: sha256:5733544633c2af3000acf7cb689848aaa9a87f8562d15e3f27b3f0f1341263a7
+
+service:
+  ports:
+    - { container: 3000, protocol: http }
+  healthcheck:
+    http: { path: /api/health, status: 200 }
+    timeout: 120s
+
+states:
+  vulnerable:
+    verify:
+      - http:
+          path: /api/health
+          status: 200
+          body_matches: '"version": "13\.4\.1"'
+      - http:
+          path: /api/admin/settings
+          status: 401
+          body_matches: '"messageId":"auth\.unauthorized"'
+          body_absent: admin_user
+      - http:
+          path: /api/admin/settings
+          headers: { Authorization: "Basic YWRtaW46dnMtd3Jvbmc=" }
+          status: 401
+          body_matches: '"messageId":"password-auth\.failed"'
+          body_absent: admin_user
+      - http:
+          method: POST
+          path: /login
+          headers: { Content-Type: application/json }
+          body: '{"user":"admin","password":"admin"}'
+          status: 200
+          header_matches: { Set-Cookie: 'grafana_session=[0-9a-f]{32}; Path=/; Max-Age=\d+; HttpOnly' }
+          body_matches: '"redirectUrl":"/"'
+      - http:
+          path: /api/user
+          headers: { Authorization: "Basic YWRtaW46YWRtaW4=" }
+          status: 200
+          body_matches: '^\{"id":1,[\s\S]*"login":"admin",[\s\S]*"isGrafanaAdmin":true,'
+      - http:
+          path: /api/admin/settings
+          headers: { Authorization: "Basic YWRtaW46YWRtaW4=" }
+          status: 200
+          header_matches: { Content-Type: "^application/json" }
+          body_matches: '"security":\{[^{}]*"admin_user":"admin"[^{}]*"disable_initial_admin_creation":"false"'
+      - http:
+          path: /api/org/users
+          headers: { Authorization: "Basic YWRtaW46YWRtaW4=" }
+          status: 200
+          body_matches: '^\[\{"orgId":1,"userId":1,[^{}]*"login":"admin","role":"Admin"[^{}]*\}\]$'
+      - http:
+          method: POST
+          path: /api/folders
+          headers:
+            Authorization: "Basic YWRtaW46YWRtaW4="
+            Content-Type: application/json
+          body: '{"uid":"vs-probe","title":"vs-probe"}'
+          status: 200
+          body_matches: '"uid":"vs-probe",[\s\S]*"createdBy":"admin"'
+      - http:
+          path: /api/folders/vs-probe
+          headers: { Authorization: "Basic YWRtaW46YWRtaW4=" }
+          status: 200
+          body_matches: '"uid":"vs-probe","orgId":1,"title":"vs-probe"'
+      - http:
+          method: DELETE
+          path: /api/folders/vs-probe
+          headers: { Authorization: "Basic YWRtaW46YWRtaW4=" }
+          status: 200
+          body_matches: '^\{"message":"Folder deleted"\}$'
+      - http:
+          path: /api/folders/vs-probe
+          headers: { Authorization: "Basic YWRtaW46YWRtaW4=" }
+          status: 404
+          body_matches: 'folder not found'
+  patched:
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: "Vs-7gR4fN2xLq9Kd5Bm8Wt3"
+    verify:
+      - http:
+          path: /api/health
+          status: 200
+          body_matches: '"version": "13\.4\.1"'
+      - http:
+          path: /api/admin/settings
+          status: 401
+          body_matches: '"messageId":"auth\.unauthorized"'
+          body_absent: admin_user
+      - http:
+          path: /api/admin/settings
+          headers: { Authorization: "Basic YWRtaW46VnMtN2dSNGZOMnhMcTlLZDVCbThXdDM=" }
+          status: 200
+          header_matches: { Content-Type: "^application/json" }
+          body_matches: '"security":\{[^{}]*"admin_user":"admin"[^{}]*"disable_initial_admin_creation":"false"'
+      - http:
+          method: POST
+          path: /login
+          headers: { Content-Type: application/json }
+          body: '{"user":"admin","password":"admin"}'
+          status: 401
+          header_absent: [Set-Cookie]
+          body_matches: '"messageId":"password-auth\.failed"'
+          body_absent: redirectUrl
+      - http:
+          path: /api/admin/settings
+          headers: { Authorization: "Basic YWRtaW46YWRtaW4=" }
+          status: 401
+          body_matches: '"messageId":"password-auth\.failed"'
+          body_absent: admin_user
+      - http:
+          method: POST
+          path: /api/folders
+          headers:
+            Authorization: "Basic YWRtaW46YWRtaW4="
+            Content-Type: application/json
+          body: '{"uid":"vs-probe","title":"vs-probe"}'
+          status: 401
+          body_matches: '"messageId":"password-auth\.failed"'
+          body_absent: createdBy
+      - http:
+          method: POST
+          path: /login
+          headers: { Content-Type: application/json }
+          body: '{"user":"admin","password":"Vs-7gR4fN2xLq9Kd5Bm8Wt3"}'
+          status: 200
+          header_matches: { Set-Cookie: 'grafana_session=[0-9a-f]{32}; Path=/; Max-Age=\d+; HttpOnly' }
+          body_matches: '"redirectUrl":"/"'
+      - http:
+          path: /api/user
+          headers: { Authorization: "Basic YWRtaW46VnMtN2dSNGZOMnhMcTlLZDVCbThXdDM=" }
+          status: 200
+          body_matches: '^\{"id":1,[\s\S]*"login":"admin",[\s\S]*"isGrafanaAdmin":true,'
+      - http:
+          path: /api/folders/vs-probe
+          headers: { Authorization: "Basic YWRtaW46VnMtN2dSNGZOMnhMcTlLZDVCbThXdDM=" }
+          status: 404
+          body_matches: 'folder not found'
