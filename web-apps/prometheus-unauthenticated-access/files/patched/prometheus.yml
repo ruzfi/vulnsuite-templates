@@ -1,0 +1,24 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    site: vs-dc1
+
+scrape_configs:
+  - job_name: prometheus
+    basic_auth:
+      username: vsoperator
+      password: Vs-Prometheus-4e7a91c05b3d
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  - job_name: billing-exporter
+    scheme: http
+    metrics_path: /internal/metrics
+    params:
+      api_key: ["vs-canary-5d81f0c3a7b2"]
+    static_configs:
+      - targets: ["billing-db-01.vs-internal.invalid:9104"]
+        labels:
+          team: payments
+          owner: vs-canary-owner-e42b

@@ -1,0 +1,216 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: prometheus-unauthenticated-access
+  summary: >-
+    Prometheus server whose web endpoint (9090) runs without a web
+    configuration file, the shipped default, so there is no authentication
+    and any network client can query every stored series and read the scrape
+    targets and the full loaded configuration through /api/v1/query,
+    /api/v1/targets and /api/v1/status/config, including internal hostnames
+    and a scrape API key carried in a URL parameter (CWE-306, CWE-200). With
+    --web.enable-admin-api and --web.enable-lifecycle set, the same client
+    can also call the TSDB admin API and the reload and quit endpoints. The
+    patched state starts the same server with a --web.config.file that
+    defines basic_auth_users. Verified benignly by reading a canary value
+    from the configuration, the target list and a query, and by calling
+    clean_tombstones and reload; nothing is deleted and the server is not
+    shut down.
+  vuln_refs: [VS-MISCONF-PROMETHEUS-UNAUTH]
+  cwe: [CWE-306, CWE-200]
+  severity: high
+  class: [misconfig, exposure]
+  tags: [prometheus, monitoring, api, unauth, missing-authentication, info-disclosure, misconfiguration, config-axis]
+  references:
+    - https://prometheus.io/docs/operating/security/
+    - https://prometheus.io/docs/prometheus/latest/configuration/https/
+    - https://prometheus.io/docs/guides/basic-auth/
+    - https://prometheus.io/docs/prometheus/latest/querying/api/#tsdb-admin-apis
+    - https://prometheus.io/docs/prometheus/latest/management_api/
+    - https://cwe.mitre.org/data/definitions/306.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:prometheus-unauth", "nuclei:prometheus-flags"]
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: image
+  image: prom/prometheus:v3.17.0
+  digest: sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
+
+service:
+  ports:
+    - { container: 9090, protocol: http }
+  healthcheck:
+    tcp: { port: 9090 }
+    timeout: 120s
+
+states:
+  vulnerable:
+    overlay:
+      - { src: files/vulnerable/prometheus.yml, dest: /etc/prometheus/prometheus.yml, mode: "0644" }
+      - { src: files/common/vs-wait.sh, dest: /opt/vulnsuite/vs-wait.sh, mode: "0755" }
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --web.enable-admin-api
+      - --web.enable-lifecycle
+    seed:
+      - run: /opt/vulnsuite/vs-wait.sh
+    verify:
+      - http:
+          path: /api/v1/status/buildinfo
+          status: 200
+          header_absent: [WWW-Authenticate]
+          body_matches: '"version":"3\.17\.0"'
+      - http:
+          path: /api/v1/status/config
+          status: 200
+          header_absent: [WWW-Authenticate]
+          body_matches: 'job_name: billing-exporter\\n.*api_key:\\n +- vs-canary-5d81f0c3a7b2\\n'
+      - http:
+          path: /api/v1/targets
+          status: 200
+          header_absent: [WWW-Authenticate]
+          body_matches: '"scrapeUrl":"http://billing-db-01\.vs-internal\.invalid:9104/internal/metrics\?api_key=vs-canary-5d81f0c3a7b2"'
+      - http:
+          path: "/api/v1/query?query=up%7Bjob%3D%22billing-exporter%22%7D"
+          status: 200
+          body_matches: '"instance":"billing-db-01\.vs-internal\.invalid:9104","job":"billing-exporter","owner":"vs-canary-owner-e42b","team":"payments"\},"value":\[[0-9.]+,"0"\]'
+      - http:
+          path: "/api/v1/query?query=prometheus_build_info"
+          status: 200
+          body_matches: '"__name__":"prometheus_build_info".*"job":"prometheus".*"version":"3\.17\.0"\},"value":\[[0-9.]+,"1"\]'
+      - http:
+          path: /api/v1/status/flags
+          status: 200
+          body_matches: '"web\.config\.file":"".*"web\.enable-admin-api":"true".*"web\.enable-lifecycle":"true"'
+      - http:
+          method: POST
+          path: /api/v1/admin/tsdb/clean_tombstones
+          status: 204
+          header_absent: [WWW-Authenticate]
+      - http:
+          method: POST
+          path: /-/reload
+          status: 200
+          header_absent: [WWW-Authenticate]
+          body_absent: 'Unauthorized|Lifecycle API is not enabled'
+  patched:
+    overlay:
+      - { src: files/patched/prometheus.yml, dest: /etc/prometheus/prometheus.yml, mode: "0644" }
+      - { src: files/patched/web.yml, dest: /etc/prometheus/web.yml, mode: "0644" }
+      - { src: files/common/vs-wait.sh, dest: /opt/vulnsuite/vs-wait.sh, mode: "0755" }
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --web.enable-admin-api
+      - --web.enable-lifecycle
+      - --web.config.file=/etc/prometheus/web.yml
+    seed:
+      - run: /opt/vulnsuite/vs-wait.sh vsoperator:Vs-Prometheus-4e7a91c05b3d
+    verify:
+      - http:
+          path: /api/v1/status/buildinfo
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic$' }
+          body_matches: '^Unauthorized\s*$'
+          body_absent: 'version'
+      - http:
+          path: /api/v1/status/config
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic$' }
+          body_matches: '^Unauthorized\s*$'
+          body_absent: 'vs-canary|billing'
+      - http:
+          path: /api/v1/targets
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic$' }
+          body_matches: '^Unauthorized\s*$'
+          body_absent: 'vs-canary|billing'
+      - http:
+          path: "/api/v1/query?query=up%7Bjob%3D%22billing-exporter%22%7D"
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic$' }
+          body_matches: '^Unauthorized\s*$'
+          body_absent: 'vs-canary|billing'
+      - http:
+          path: /api/v1/status/flags
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic$' }
+          body_matches: '^Unauthorized\s*$'
+          body_absent: 'web\.'
+      - http:
+          path: /metrics
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic$' }
+          body_matches: '^Unauthorized\s*$'
+          body_absent: 'prometheus_'
+      - http:
+          method: POST
+          path: /api/v1/admin/tsdb/clean_tombstones
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic$' }
+          body_matches: '^Unauthorized\s*$'
+      - http:
+          method: POST
+          path: /-/reload
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic$' }
+          body_matches: '^Unauthorized\s*$'
+      - http:
+          path: /api/v1/status/config
+          headers: { Authorization: "Basic dnNvcGVyYXRvcjp2cy13cm9uZw==" }
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic$' }
+          body_matches: '^Unauthorized\s*$'
+          body_absent: 'vs-canary|billing'
+      - http:
+          path: /api/v1/status/buildinfo
+          headers: { Authorization: "Basic dnNvcGVyYXRvcjpWcy1Qcm9tZXRoZXVzLTRlN2E5MWMwNWIzZA==" }
+          status: 200
+          body_matches: '"version":"3\.17\.0"'
+      - http:
+          path: /api/v1/status/config
+          headers: { Authorization: "Basic dnNvcGVyYXRvcjpWcy1Qcm9tZXRoZXVzLTRlN2E5MWMwNWIzZA==" }
+          status: 200
+          body_matches: 'job_name: billing-exporter\\n.*api_key:\\n +- vs-canary-5d81f0c3a7b2\\n'
+          body_absent: 'Vs-Prometheus-4e7a91c05b3d'
+      - http:
+          path: /api/v1/targets
+          headers: { Authorization: "Basic dnNvcGVyYXRvcjpWcy1Qcm9tZXRoZXVzLTRlN2E5MWMwNWIzZA==" }
+          status: 200
+          body_matches: '"scrapeUrl":"http://billing-db-01\.vs-internal\.invalid:9104/internal/metrics\?api_key=vs-canary-5d81f0c3a7b2"'
+      - http:
+          path: "/api/v1/query?query=up%7Bjob%3D%22billing-exporter%22%7D"
+          headers: { Authorization: "Basic dnNvcGVyYXRvcjpWcy1Qcm9tZXRoZXVzLTRlN2E5MWMwNWIzZA==" }
+          status: 200
+          body_matches: '"instance":"billing-db-01\.vs-internal\.invalid:9104","job":"billing-exporter","owner":"vs-canary-owner-e42b","team":"payments"\},"value":\[[0-9.]+,"0"\]'
+      - http:
+          path: "/api/v1/query?query=prometheus_build_info"
+          headers: { Authorization: "Basic dnNvcGVyYXRvcjpWcy1Qcm9tZXRoZXVzLTRlN2E5MWMwNWIzZA==" }
+          status: 200
+          body_matches: '"__name__":"prometheus_build_info".*"job":"prometheus".*"version":"3\.17\.0"\},"value":\[[0-9.]+,"1"\]'
+      - http:
+          path: /api/v1/status/flags
+          headers: { Authorization: "Basic dnNvcGVyYXRvcjpWcy1Qcm9tZXRoZXVzLTRlN2E5MWMwNWIzZA==" }
+          status: 200
+          body_matches: '"web\.config\.file":"/etc/prometheus/web\.yml".*"web\.enable-admin-api":"true".*"web\.enable-lifecycle":"true"'
+      - http:
+          method: POST
+          path: /api/v1/admin/tsdb/clean_tombstones
+          headers: { Authorization: "Basic dnNvcGVyYXRvcjpWcy1Qcm9tZXRoZXVzLTRlN2E5MWMwNWIzZA==" }
+          status: 204
+      - http:
+          method: POST
+          path: /-/reload
+          headers: { Authorization: "Basic dnNvcGVyYXRvcjpWcy1Qcm9tZXRoZXVzLTRlN2E5MWMwNWIzZA==" }
+          status: 200
+          body_absent: 'Unauthorized|Lifecycle API is not enabled'
