@@ -1,0 +1,104 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: apache-cassandra-unauthenticated-access
+  summary: >-
+    Apache Cassandra node running with the authenticator and authorizer it
+    ships with, AllowAllAuthenticator and AllowAllAuthorizer, so any client
+    that reaches the CQL native transport port 9042 opens a session without
+    credentials and reads, changes or drops every keyspace (CWE-306). The
+    patched state is the same image with PasswordAuthenticator and
+    CassandraAuthorizer and with the built-in cassandra/cassandra superuser
+    replaced by a new one. Verified benignly by a credential-free STARTUP at
+    the wire level, by reading a seeded canary row and by writing and
+    removing one scratch row.
+  vuln_refs: [VS-MISCONF-CASSANDRA-UNAUTH]
+  cwe: [CWE-306]
+  severity: critical
+  class: [misconfig, exposure]
+  tags: [cassandra, apache, database, cql, unauth, missing-authentication, misconfiguration, config-axis, multi-arch]
+  references:
+    - https://cassandra.apache.org/doc/5.0/cassandra/managing/operating/security.html
+    - https://cassandra.apache.org/doc/5.0/cassandra/managing/configuration/cass_yaml_file.html#authenticator
+    - https://github.com/apache/cassandra/blob/cassandra-5.0.9/doc/native_protocol_v4.spec
+    - https://cwe.mitre.org/data/definitions/306.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: custom-only
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+requires:
+  arch: [amd64, arm64]
+  emulation: false
+
+base:
+  kind: image
+  image: cassandra:5.0.9
+  digest: sha256:f65a731d1f9cb554205ef5af05ee62b7607076b4b63e4606f52319e84b53db6f
+
+service:
+  ports:
+    - { container: 9042, protocol: tcp }
+  environment:
+    MAX_HEAP_SIZE: 512M
+    HEAP_NEWSIZE: 128M
+  healthcheck:
+    tcp: { port: 9042 }
+    timeout: 420s
+
+states:
+  vulnerable:
+    overlay:
+      - { src: files/common/vs-cassandra-start, dest: /usr/local/bin/vs-cassandra-start, mode: "0755" }
+      - { src: files/common/vs-cql-probe, dest: /usr/local/bin/vs-cql-probe, mode: "0755" }
+      - { src: files/common/vs-seed.cql, dest: /usr/local/share/vs-seed.cql, mode: "0644" }
+    command:
+      - /usr/local/bin/vs-cassandra-start
+    verify:
+      - net:
+          port: 9042
+          timeout: 15
+          steps:
+            - send: "\x04\0\0\0\x01\0\0\0\x16\0\x01\0\x0bCQL_VERSION\0\x053.0.0"
+              expect: "^[\\s\\S]\\x00\\x00\\x00\\x02\\x00\\x00\\x00\\x00$"
+              expect_absent: "Authenticator"
+            - send: "\x04\0\0\x01\x07\0\0\0\x32\0\0\0\x2bSELECT secret FROM vsdemo.canary WHERE id=1\0\x01\0"
+              expect: "^[\\s\\S]\\x00\\x00\\x01\\x08[\\s\\S]*vsdemo\\x00\\x06canary\\x00\\x06secret[\\s\\S]*\\x00\\x00\\x00\\x01\\x00\\x00\\x00\\x16vs-canary-9c41e7a2b05d$"
+      - exec:
+          run: /usr/local/bin/vs-cql-probe
+          expect_exit: 0
+          timeout: 120
+          stdout_matches: '^target: non-loopback yes\nanonymous connect: ok authenticator=AllowAllAuthenticator authorizer=AllowAllAuthorizer\nanonymous read: ok secret=vs-canary-9c41e7a2b05d\nanonymous write: ok note=written without credentials rows-left=0\npassword: skipped, authentication is not enabled\n$'
+  patched:
+    environment:
+      VS_SUPERUSER: vsadmin
+      VS_SUPERUSER_PASSWORD: vs-4Hq8ZtW2nRx7LpB5
+    overlay:
+      - { src: files/common/vs-cassandra-start, dest: /usr/local/bin/vs-cassandra-start, mode: "0755" }
+      - { src: files/common/vs-cql-probe, dest: /usr/local/bin/vs-cql-probe, mode: "0755" }
+      - { src: files/common/vs-seed.cql, dest: /usr/local/share/vs-seed.cql, mode: "0644" }
+    command:
+      - /usr/local/bin/vs-cassandra-start
+      - authenticator=PasswordAuthenticator
+      - authorizer=CassandraAuthorizer
+    verify:
+      - net:
+          port: 9042
+          timeout: 15
+          steps:
+            - send: "\x04\0\0\0\x01\0\0\0\x16\0\x01\0\x0bCQL_VERSION\0\x053.0.0"
+              expect: "^[\\s\\S]\\x00\\x00\\x00\\x03\\x00\\x00\\x00\\x31\\x00\\x2forg\\.apache\\.cassandra\\.auth\\.PasswordAuthenticator$"
+            - send: "\x04\0\0\x01\x07\0\0\0\x32\0\0\0\x2bSELECT secret FROM vsdemo.canary WHERE id=1\0\x01\0"
+              expect: "^[\\s\\S]\\x00\\x00\\x01\\x00\\x00\\x00\\x00\\x37\\x00\\x00\\x00\\x0a\\x00\\x31Unexpected message QUERY, expecting SASL_RESPONSE$"
+              expect_absent: "vs-canary"
+      - exec:
+          run: /usr/local/bin/vs-cql-probe vsadmin vs-4Hq8ZtW2nRx7LpB5
+          expect_exit: 0
+          timeout: 180
+          stdout_matches: '^target: non-loopback yes\nanonymous connect: refused reason=Remote end requires authentication\ndefault login connect: refused reason=Provided username cassandra and/or password are incorrect\nwrong password connect: refused reason=Provided username vsadmin and/or password are incorrect\npassword connect: ok authenticator=PasswordAuthenticator authorizer=CassandraAuthorizer\npassword read: ok secret=vs-canary-9c41e7a2b05d\npassword roles: vsadmin\|True\n$'
