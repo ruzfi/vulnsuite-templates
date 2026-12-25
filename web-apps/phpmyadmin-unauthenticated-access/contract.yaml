@@ -1,0 +1,105 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: phpmyadmin-unauthenticated-access
+  summary: >-
+    phpMyAdmin configured with auth_type = 'config' and the database root
+    password stored in its configuration, so it signs every visitor in by
+    itself: anyone who can reach the web port gets a phpMyAdmin session as
+    root with no login step and can read, change, export or drop every
+    database on the server (CWE-306). The patched state is the same image
+    and database with auth_type = 'cookie', which asks for the database
+    account at a login form. Verified benignly by reading one seeded marker
+    row through the table browser and through a query sent with the page's
+    CSRF token.
+  vuln_refs: [VS-MISCONF-PHPMYADMIN-UNAUTH]
+  cwe: [CWE-306]
+  severity: critical
+  class: [misconfig, exposure]
+  tags: [phpmyadmin, php, mysql, mariadb, database, unauth, missing-authentication, misconfiguration, config-axis, needs-db]
+  references:
+    - https://docs.phpmyadmin.net/en/latest/setup.html#config-authentication-mode
+    - https://docs.phpmyadmin.net/en/latest/setup.html#using-authentication-modes
+    - https://docs.phpmyadmin.net/en/latest/config.html#cfg_Servers_auth_type
+    - https://github.com/phpmyadmin/docker#environment-variables-summary
+    - https://hub.docker.com/_/phpmyadmin
+    - https://cwe.mitre.org/data/definitions/306.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: custom-only
+  detected_by: ["nuclei:phpmyadmin-unauth-access"]
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: image
+  image: phpmyadmin:5.2.3
+  digest: sha256:f56eda31dc741a8e2e785ca74afc825e368f1f6dc4ee2f85e70e69c47de5f0c1
+
+service:
+  ports:
+    - { container: 80, protocol: http }
+  environment:
+    PMA_HOST: db
+  sidecars:
+    - name: db
+      image: mariadb:10.11
+      digest: sha256:7db29378d4fdab73f8123bbc2b48905c90d1a4b00cf848b028f1e81e623257f2
+      environment:
+        MYSQL_DATABASE: vsdb
+        MYSQL_ROOT_PASSWORD: vs-9Kq4TzR2mWc7XhB5
+  healthcheck:
+    http: { path: /robots.txt, status: 200 }
+    timeout: 300s
+
+states:
+  vulnerable:
+    environment:
+      PMA_USER: root
+      PMA_PASSWORD: vs-9Kq4TzR2mWc7XhB5
+    overlay:
+      - { src: files/common/vs-seed.php, dest: /opt/vulnsuite/vs-seed.php, mode: "0644" }
+      - { src: files/common/vs-pma-probe.php, dest: /opt/vulnsuite/vs-pma-probe.php, mode: "0644" }
+    seed:
+      - run: "php /opt/vulnsuite/vs-seed.php"
+    verify:
+      - http:
+          path: /index.php
+          status: 200
+          body_matches: 'logged_in:true,.*auth_type:"config",user:"root"'
+      - http:
+          path: "/index.php?route=/sql&db=vsdb&table=vs_marker&pos=0"
+          status: 200
+          body_matches: 'vs-canary-7c2e91b4a6d0'
+      - exec:
+          run: "php /opt/vulnsuite/vs-pma-probe.php"
+          expect_exit: 0
+          stdout_matches: '(?s)^anonymous: 200 login_form=no signed_in=yes user=root\nanonymous-query: 200 answer=rows marker=read who=root@%\n$'
+          timeout: 120
+  patched:
+    overlay:
+      - { src: files/common/vs-seed.php, dest: /opt/vulnsuite/vs-seed.php, mode: "0644" }
+      - { src: files/common/vs-pma-probe.php, dest: /opt/vulnsuite/vs-pma-probe.php, mode: "0644" }
+    seed:
+      - run: "php /opt/vulnsuite/vs-seed.php"
+    verify:
+      - http:
+          path: /index.php
+          status: 200
+          body_matches: 'name="pma_username"'
+          body_absent: 'auth_type:"config"'
+      - http:
+          path: "/index.php?route=/sql&db=vsdb&table=vs_marker&pos=0"
+          status: 200
+          body_matches: 'name="login_form"'
+          body_absent: 'vs-canary-7c2e91b4a6d0'
+      - exec:
+          run: "php /opt/vulnsuite/vs-pma-probe.php"
+          expect_exit: 0
+          stdout_matches: '(?s)^anonymous: 200 login_form=yes signed_in=no user=-\nanonymous-query: 200 answer=login-required marker=absent who=-\nwrong-password: login_form=yes signed_in=no user=-\nwrong-password-query: 200 answer=login-required marker=absent who=-\nlogin: login_form=no signed_in=yes user=root\ncredentialed-query: 200 answer=rows marker=read who=root@%\n$'
+          timeout: 120
