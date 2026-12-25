@@ -1,0 +1,11 @@
+<clickhouse>
+  <users>
+    <default>
+      <password remove="remove"></password>
+      <password_sha256_hex>d4e6dbbd5ec67a081dd514b055b06ce191cbfc9bcb3cca3aa6628143ce7006b1</password_sha256_hex>
+      <networks replace="replace">
+        <ip>::/0</ip>
+      </networks>
+    </default>
+  </users>
+</clickhouse>

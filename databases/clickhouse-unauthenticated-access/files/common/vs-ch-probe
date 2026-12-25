@@ -1,0 +1,31 @@
+#!/bin/bash
+# Native protocol (9000) probe, run inside the target container with the
+# image's own clickhouse-client against the container's non-loopback address.
+# Usage: vs-ch-probe [password]
+password="${1:-}"
+query="SELECT token FROM vsdemo.canary WHERE id = 1"
+
+addr=$(hostname -i 2>/dev/null | awk '{print $1}')
+case "$addr" in
+  ""|127.*|::1) echo "target: non-loopback no"; exit 1 ;;
+esac
+echo "target: non-loopback yes"
+
+run() {
+  local label=$1
+  shift
+  local out
+  if out=$(clickhouse-client --host "$addr" --port 9000 --user default "$@" --query "$query" 2>&1); then
+    echo "$label: ok token=$out"
+  else
+    echo "$label: error code=$(printf '%s' "$out" | grep -o 'Code: [0-9]*' | head -n 1 | cut -d' ' -f2)"
+  fi
+}
+
+run "native anonymous"
+if [ -n "$password" ]; then
+  run "native wrong password" --password vs-wrong
+  run "native password" --password "$password"
+else
+  echo "native password: skipped, no password configured"
+fi

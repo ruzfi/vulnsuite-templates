@@ -1,0 +1,187 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: clickhouse-unauthenticated-access
+  summary: >-
+    ClickHouse server whose default user has an empty password and is allowed
+    from any network, so any client can run SQL over the HTTP interface (8123)
+    and the native protocol (9000) without credentials: read and write any
+    table and use table functions such as url() and file() (CWE-306). The
+    patched state sets a SHA-256 password on the default user and nothing
+    else. Verified benignly by reading a seeded canary row, by reading the
+    server's own /ping through url() and a seeded note through file(), and by
+    creating, reading back and dropping one probe table.
+  vuln_refs: [VS-MISCONF-CLICKHOUSE-UNAUTH]
+  cwe: [CWE-306]
+  severity: high
+  class: [misconfig, exposure]
+  tags: [clickhouse, database, unauth, missing-authentication, misconfiguration, config-axis]
+  references:
+    - https://clickhouse.com/docs/operations/settings/settings-users
+    - https://clickhouse.com/docs/operations/access-rights
+    - https://clickhouse.com/docs/interfaces/http
+    - https://clickhouse.com/docs/install/docker
+    - https://cwe.mitre.org/data/definitions/306.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:clickhouse-unauth-api", "nuclei:clickhouse-unauth"]
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: image
+  image: clickhouse/clickhouse-server:26.8.75.5
+  digest: sha256:2f548b4632e55e93297649ce2f2a0ce3074b75cace2a8e160dc44d42674634e2
+
+service:
+  ports:
+    - { container: 8123, protocol: http }
+    - { container: 9000, protocol: tcp, publish: true }
+  healthcheck:
+    http: { path: /ping, status: 200 }
+    timeout: 120s
+
+states:
+  vulnerable:
+    overlay:
+      - { src: files/vulnerable/vs-default-user.xml, dest: /etc/clickhouse-server/users.d/vs-default-user.xml, mode: "0644" }
+      - { src: files/common/vs-seed.sql, dest: /opt/vulnsuite/vs-seed.sql, mode: "0644" }
+      - { src: files/common/vs-ch-probe, dest: /usr/local/bin/vs-ch-probe, mode: "0755" }
+    seed:
+      - run: "clickhouse-client --multiquery --queries-file /opt/vulnsuite/vs-seed.sql"
+    verify:
+      - http:
+          path: /ping
+          status: 200
+          body_matches: '^Ok\.\n$'
+      - http:
+          raw_path: "/?query=SELECT+currentUser(),version()"
+          status: 200
+          header_matches: { X-ClickHouse-Format: "^TabSeparated$" }
+          body_matches: '^default\t26\.8\.75\.5\n$'
+      - http:
+          raw_path: "/?query=SELECT+token+FROM+vsdemo.canary+WHERE+id=1"
+          status: 200
+          body_matches: '^vs-canary-5d0b7e2a91c4\n$'
+      - http:
+          raw_path: "/?query=SELECT+line+FROM+url(%27http://127.0.0.1:8123/ping%27,%27LineAsString%27,%27line+String%27)"
+          status: 200
+          body_matches: '^Ok\.\n$'
+      - http:
+          raw_path: "/?query=SELECT+line+FROM+file(%27vs-note.txt%27,%27LineAsString%27,%27line+String%27)"
+          status: 200
+          body_matches: '^vs-file-note-a3f17c60\n$'
+      - http:
+          method: POST
+          path: /
+          body: "CREATE TABLE default.vsprobe (value UInt32) ENGINE = Memory"
+          status: 200
+          header_absent: [X-ClickHouse-Exception-Code]
+      - http:
+          method: POST
+          path: /
+          body: "INSERT INTO default.vsprobe VALUES (1337)"
+          status: 200
+          header_absent: [X-ClickHouse-Exception-Code]
+      - http:
+          raw_path: "/?query=SELECT+value+FROM+default.vsprobe"
+          status: 200
+          body_matches: '^1337\n$'
+      - http:
+          method: POST
+          path: /
+          body: "DROP TABLE default.vsprobe"
+          status: 200
+          header_absent: [X-ClickHouse-Exception-Code]
+      - http:
+          raw_path: "/?query=EXISTS+TABLE+default.vsprobe"
+          status: 200
+          body_matches: '^0\n$'
+      - exec:
+          run: /usr/local/bin/vs-ch-probe
+          expect_exit: 0
+          timeout: 60
+          stdout_matches: '^target: non-loopback yes\nnative anonymous: ok token=vs-canary-5d0b7e2a91c4\nnative password: skipped, no password configured\n$'
+  patched:
+    overlay:
+      - { src: files/patched/vs-default-user.xml, dest: /etc/clickhouse-server/users.d/vs-default-user.xml, mode: "0644" }
+      - { src: files/common/vs-seed.sql, dest: /opt/vulnsuite/vs-seed.sql, mode: "0644" }
+      - { src: files/common/vs-ch-probe, dest: /usr/local/bin/vs-ch-probe, mode: "0755" }
+    seed:
+      - run: "clickhouse-client --password vs-6Tn2XqL8bRw4ZkM9 --multiquery --queries-file /opt/vulnsuite/vs-seed.sql"
+    verify:
+      - http:
+          path: /ping
+          status: 200
+          body_matches: '^Ok\.\n$'
+      - http:
+          raw_path: "/?query=SELECT+currentUser(),version()"
+          status: 401
+          header_matches:
+            X-ClickHouse-Exception-Code: "^194$"
+            WWW-Authenticate: '^Basic realm="ClickHouse server HTTP API"$'
+          body_matches: '^Code: 194\. DB::Exception: default: Authentication failed[\s\S]*\(REQUIRED_PASSWORD\)'
+          body_absent: '26\.8\.75\.5'
+      - http:
+          raw_path: "/?query=SELECT+token+FROM+vsdemo.canary+WHERE+id=1"
+          status: 401
+          header_matches: { X-ClickHouse-Exception-Code: "^194$" }
+          body_matches: '\(REQUIRED_PASSWORD\)'
+          body_absent: vs-canary-5d0b7e2a91c4
+      - http:
+          raw_path: "/?query=SELECT+line+FROM+url(%27http://127.0.0.1:8123/ping%27,%27LineAsString%27,%27line+String%27)"
+          status: 401
+          header_matches: { X-ClickHouse-Exception-Code: "^194$" }
+          body_matches: '\(REQUIRED_PASSWORD\)'
+          body_absent: '^Ok\.'
+      - http:
+          raw_path: "/?query=SELECT+line+FROM+file(%27vs-note.txt%27,%27LineAsString%27,%27line+String%27)"
+          status: 401
+          header_matches: { X-ClickHouse-Exception-Code: "^194$" }
+          body_matches: '\(REQUIRED_PASSWORD\)'
+          body_absent: vs-file-note-a3f17c60
+      - http:
+          method: POST
+          path: /
+          body: "CREATE TABLE default.vsprobe (value UInt32) ENGINE = Memory"
+          status: 401
+          header_matches: { X-ClickHouse-Exception-Code: "^194$" }
+          body_matches: '\(REQUIRED_PASSWORD\)'
+      - http:
+          raw_path: "/?query=SELECT+token+FROM+vsdemo.canary+WHERE+id=1"
+          headers: { Authorization: "Basic ZGVmYXVsdDp2cy13cm9uZw==" }
+          status: 401
+          header_matches: { X-ClickHouse-Exception-Code: "^194$" }
+          body_matches: 'Authentication failed: password is incorrect'
+          body_absent: vs-canary-5d0b7e2a91c4
+      - http:
+          raw_path: "/?query=SELECT+currentUser(),version()"
+          headers: { Authorization: "Basic ZGVmYXVsdDp2cy02VG4yWHFMOGJSdzRaa005" }
+          status: 200
+          body_matches: '^default\t26\.8\.75\.5\n$'
+      - http:
+          raw_path: "/?query=SELECT+token+FROM+vsdemo.canary+WHERE+id=1"
+          headers: { Authorization: "Basic ZGVmYXVsdDp2cy02VG4yWHFMOGJSdzRaa005" }
+          status: 200
+          body_matches: '^vs-canary-5d0b7e2a91c4\n$'
+      - http:
+          raw_path: "/?query=SELECT+line+FROM+url(%27http://127.0.0.1:8123/ping%27,%27LineAsString%27,%27line+String%27)"
+          headers: { Authorization: "Basic ZGVmYXVsdDp2cy02VG4yWHFMOGJSdzRaa005" }
+          status: 200
+          body_matches: '^Ok\.\n$'
+      - http:
+          raw_path: "/?query=EXISTS+TABLE+default.vsprobe"
+          headers: { Authorization: "Basic ZGVmYXVsdDp2cy02VG4yWHFMOGJSdzRaa005" }
+          status: 200
+          body_matches: '^0\n$'
+      - exec:
+          run: /usr/local/bin/vs-ch-probe vs-6Tn2XqL8bRw4ZkM9
+          expect_exit: 0
+          timeout: 60
+          stdout_matches: '^target: non-loopback yes\nnative anonymous: error code=516\nnative wrong password: error code=516\nnative password: ok token=vs-canary-5d0b7e2a91c4\n$'
