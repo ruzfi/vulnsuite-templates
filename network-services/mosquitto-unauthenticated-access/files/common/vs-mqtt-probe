@@ -1,0 +1,39 @@
+#!/bin/sh
+# Opens MQTT sessions against the broker on the container's non-loopback
+# address with the image's own mosquitto_sub and mosquitto_pub, one action per
+# session, and prints one line per action. Run inside the target container.
+# Usage: vs-mqtt-probe [user password]   (default: anonymous)
+
+ip=$(hostname -i 2>/dev/null | awk '{print $1}')
+if [ $# -eq 2 ]; then
+    auth="-u $1 -P $2"
+    echo "client: $1"
+else
+    auth=""
+    echo "client: anonymous"
+fi
+case "$ip" in
+    ""|127.*) echo "target: non-loopback no"; exit 1 ;;
+esac
+echo "target: non-loopback yes"
+
+sub() {
+    mosquitto_sub -h "$ip" -i vs-probe $auth -C 1 -W 2 "$@" 2>&1 | head -n 1
+}
+
+pub() {
+    if out=$(mosquitto_pub -h "$ip" -i vs-probe $auth -q 1 "$@" 2>&1); then
+        echo "accepted"
+    else
+        echo "$out" | head -n 1
+    fi
+}
+
+echo "version: $(sub -t '$SYS/broker/version')"
+echo "canary: $(sub -t vs/canary)"
+echo "wildcard: $(sub -v -t '#')"
+echo "before: $(sub -t vs/probe)"
+echo "publish: $(pub -t vs/probe -r -m 1337)"
+echo "read back: $(sub -t vs/probe)"
+echo "clear: $(pub -t vs/probe -r -n)"
+echo "after: $(sub -t vs/probe)"

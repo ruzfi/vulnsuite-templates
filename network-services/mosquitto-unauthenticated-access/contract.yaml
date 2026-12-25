@@ -1,0 +1,138 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: mosquitto-unauthenticated-access
+  summary: >-
+    Eclipse Mosquitto with a network listener and allow_anonymous true, which
+    is the configuration the official Docker image ships, so any network
+    client can connect to the MQTT broker (1883) without credentials,
+    subscribe to every topic including the $SYS tree, read retained messages
+    and publish (CWE-306). The same setting opens the broker's HTTP API
+    (9883). The patched state sets allow_anonymous false and adds a password
+    file, nothing else. Verified benignly by an anonymous CONNECT and one
+    QoS 1 publish, by reading the broker version and a seeded retained canary,
+    and by publishing, reading back and clearing one retained marker message.
+  vuln_refs: [VS-MISCONF-MOSQUITTO-UNAUTH]
+  cwe: [CWE-306]
+  severity: high
+  class: [misconfig, exposure]
+  tags: [eclipse, mosquitto, mqtt, message-broker, iot, unauth, missing-authentication, misconfiguration, config-axis]
+  references:
+    - https://mosquitto.org/documentation/authentication-methods/
+    - https://mosquitto.org/man/mosquitto-conf-5.html
+    - https://github.com/eclipse-mosquitto/mosquitto/tree/master/docker
+    - https://docs.oasis-open.org/mqtt/mqtt/v3.1.1/os/mqtt-v3.1.1-os.html
+    - https://cwe.mitre.org/data/definitions/306.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:unauth-mqtt-broker"]
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: image
+  image: eclipse-mosquitto:2.1.4-alpine
+  digest: sha256:fa12172a051310efe5bcb7a6a11b77bd5faacb82cbacd7742aa758bf024fd8e4
+
+service:
+  ports:
+    - { container: 1883, protocol: tcp, publish: true }
+    - { container: 9883, protocol: http }
+  healthcheck:
+    tcp: { port: 1883 }
+    timeout: 60s
+
+states:
+  vulnerable:
+    overlay:
+      - { src: files/common/vs-mqtt-probe, dest: /usr/local/bin/vs-mqtt-probe, mode: "0755" }
+    seed:
+      - run: mosquitto_pub -h 127.0.0.1 -i vs-seed -q 1 -r -t vs/canary -m vs-canary-5d0c7e41a9b3
+    verify:
+      - net:
+          port: 1883
+          timeout: 10
+          steps:
+            - send: "\x10\x14\x00\x04MQTT\x04\x02\x00\x3c\x00\x08vs-probe"
+              expect: "^ \\x02\\x00\\x00$"
+            - send: "2\x10\x00\x08vs/probe\x00\x011337"
+              expect: "^@\\x02\\x00\\x01$"
+      - net:
+          port: 1883
+          timeout: 10
+          steps:
+            - send: "\x10\x15\x00\x04MQTT\x05\x02\x00\x3c\x00\x00\x08vs-probe"
+              expect: "^ [\\s\\S]\\x00\\x00"
+      - http:
+          port: 9883
+          path: /api/v1/listeners
+          status: 200
+          header_absent: [WWW-Authenticate]
+          body_matches: '"port":\s*1883,\s*"protocol":\s*"mqtt",\s*"tls":\s*false,\s*"mtls":\s*false,\s*"allow_anonymous":\s*true'
+      - http:
+          port: 9883
+          path: /api/v1/systree
+          status: 200
+          body_matches: '"\$SYS/broker/clients/total":\s*[0-9]+'
+      - exec:
+          run: /usr/local/bin/vs-mqtt-probe
+          expect_exit: 0
+          timeout: 60
+          stdout_matches: '^client: anonymous\ntarget: non-loopback yes\nversion: mosquitto version 2\.1\.4\ncanary: vs-canary-5d0c7e41a9b3\nwildcard: vs/canary vs-canary-5d0c7e41a9b3\nbefore: Timed out\npublish: accepted\nread back: 1337\nclear: accepted\nafter: Timed out\n$'
+  patched:
+    overlay:
+      - { src: files/patched/mosquitto.conf, dest: /mosquitto/config/mosquitto.conf, mode: "0644" }
+      - { src: files/patched/passwd, dest: /mosquitto/config/passwd, mode: "0644" }
+      - { src: files/common/vs-mqtt-probe, dest: /usr/local/bin/vs-mqtt-probe, mode: "0755" }
+    seed:
+      - run: mosquitto_pub -h 127.0.0.1 -i vs-seed -u vs-operator -P vs-gmSw56L4cUiUlDuy -q 1 -r -t vs/canary -m vs-canary-5d0c7e41a9b3
+    verify:
+      - net:
+          port: 1883
+          timeout: 10
+          steps:
+            - send: "\x10\x14\x00\x04MQTT\x04\x02\x00\x3c\x00\x08vs-probe"
+              expect: "^ \\x02\\x00\\x05$"
+      - net:
+          port: 1883
+          timeout: 10
+          steps:
+            - send: "\x10\x15\x00\x04MQTT\x05\x02\x00\x3c\x00\x00\x08vs-probe"
+              expect: "^ \\x03\\x00[^\\x00-\\x7f]\\x00$"
+      - http:
+          port: 9883
+          path: /api/v1/listeners
+          status: 401
+          body_absent: allow_anonymous
+      - http:
+          port: 9883
+          path: /api/v1/systree
+          status: 401
+          body_absent: 'SYS/broker'
+      - http:
+          port: 9883
+          path: /api/v1/listeners
+          headers: { Authorization: "Basic dnMtb3BlcmF0b3I6dnMtZ21TdzU2TDRjVWlVbER1eQ==" }
+          status: 200
+          body_matches: '"port":\s*1883,\s*"protocol":\s*"mqtt",\s*"tls":\s*false,\s*"mtls":\s*false,\s*"allow_anonymous":\s*false'
+      - exec:
+          run: /usr/local/bin/vs-mqtt-probe
+          expect_exit: 0
+          timeout: 60
+          stdout_matches: '^client: anonymous\ntarget: non-loopback yes\nversion: Connection error: Connection Refused: not authorised\ncanary: Connection error: Connection Refused: not authorised\nwildcard: Connection error: Connection Refused: not authorised\nbefore: Connection error: Connection Refused: not authorised\npublish: Connection error: Connection Refused: not authorised\nread back: Connection error: Connection Refused: not authorised\nclear: Connection error: Connection Refused: not authorised\nafter: Connection error: Connection Refused: not authorised\n$'
+      - exec:
+          run: /usr/local/bin/vs-mqtt-probe vs-operator vs-wrong
+          expect_exit: 0
+          timeout: 60
+          stdout_matches: '^client: vs-operator\ntarget: non-loopback yes\nversion: Connection error: Connection Refused: not authorised\n[\s\S]*\nafter: Connection error: Connection Refused: not authorised\n$'
+      - exec:
+          run: /usr/local/bin/vs-mqtt-probe vs-operator vs-gmSw56L4cUiUlDuy
+          expect_exit: 0
+          timeout: 60
+          stdout_matches: '^client: vs-operator\ntarget: non-loopback yes\nversion: mosquitto version 2\.1\.4\ncanary: vs-canary-5d0c7e41a9b3\nwildcard: vs/canary vs-canary-5d0c7e41a9b3\nbefore: Timed out\npublish: accepted\nread back: 1337\nclear: accepted\nafter: Timed out\n$'
