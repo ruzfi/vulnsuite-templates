@@ -1,0 +1,193 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: neo4j-unauthenticated-access
+  summary: >-
+    Neo4j Community Edition started with authentication disabled
+    (NEO4J_AUTH=none in the official image, which sets
+    dbms.security.auth_enabled=false), so every client that reaches the HTTP
+    API (7474) or the Bolt port (7687) runs any Cypher statement with full
+    privileges and no credentials: it reads and writes the whole graph and
+    lists the accounts in the system database (CWE-306). The patched state
+    turns authentication on and sets a password for the neo4j user, nothing
+    else. Verified benignly by reading a seeded canary node over both HTTP
+    endpoints and over Bolt, listing the users, and creating, reading back
+    and deleting one probe node.
+  vuln_refs: [VS-MISCONF-NEO4J-UNAUTH]
+  cwe: [CWE-306]
+  severity: critical
+  class: [misconfig, exposure]
+  tags: [neo4j, database, graph, cypher, bolt, unauth, missing-authentication, misconfiguration, config-axis, multi-arch]
+  references:
+    - https://neo4j.com/docs/operations-manual/5/configuration/configuration-settings/#config_dbms.security.auth_enabled
+    - https://neo4j.com/docs/operations-manual/5/docker/introduction/#docker-auth
+    - https://neo4j.com/docs/operations-manual/5/security/checklist/
+    - https://neo4j.com/docs/http-api/5/transactions/
+    - https://hub.docker.com/_/neo4j
+    - https://cwe.mitre.org/data/definitions/306.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: custom-only
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: image
+  image: neo4j:5.26.35-community
+  digest: sha256:1d8d184679210c332c1ce719bc6b4d17dbed03ee80c419d0c10296fe6ecf3fd5
+
+service:
+  ports:
+    - { container: 7474, protocol: http }
+    - { container: 7687, protocol: tcp, publish: true }
+  healthcheck:
+    http: { path: /, status: 200 }
+    timeout: 240s
+
+states:
+  vulnerable:
+    environment:
+      NEO4J_AUTH: none
+    overlay:
+      - { src: files/common/vs-seed.sh, dest: /opt/vulnsuite/vs-seed.sh, mode: "0755" }
+      - { src: files/common/vs-bolt-probe, dest: /opt/vulnsuite/vs-bolt-probe, mode: "0755" }
+    seed:
+      - run: /opt/vulnsuite/vs-seed.sh
+    verify:
+      - http:
+          path: /
+          status: 200
+          body_matches: '"neo4j_version":"5\.26\.35","neo4j_edition":"community"'
+      - http:
+          method: POST
+          path: /db/neo4j/tx/commit
+          headers: { Content-Type: application/json }
+          body: '{"statements":[{"statement":"MATCH (c:Canary {name: \"marker\"}) RETURN c.source, c.token"}]}'
+          status: 200
+          header_absent: [WWW-Authenticate]
+          body_matches: '^\{"results":\[\{"columns":\["c\.source","c\.token"\],"data":\[\{"row":\["seed","vs-canary-4e7a1c9b3f58"\],.*"errors":\[\]'
+      - http:
+          method: POST
+          path: /db/neo4j/query/v2
+          headers: { Content-Type: application/json }
+          body: '{"statement":"MATCH (c:Canary {name: \"marker\"}) RETURN c.token"}'
+          status: 202
+          body_matches: '^\{"data":\{"fields":\["c\.token"\],"values":\[\["vs-canary-4e7a1c9b3f58"\]\]\}'
+      - http:
+          method: POST
+          path: /db/system/tx/commit
+          headers: { Content-Type: application/json }
+          body: '{"statements":[{"statement":"SHOW USERS YIELD user RETURN user"}]}'
+          status: 200
+          body_matches: '"data":\[\{"row":\["neo4j"\],.*"errors":\[\]'
+      - http:
+          method: POST
+          path: /db/neo4j/tx/commit
+          headers: { Content-Type: application/json }
+          body: '{"statements":[{"statement":"CREATE (p:VsProbe {value: 1337}) RETURN p.value"}]}'
+          status: 200
+          body_matches: '"data":\[\{"row":\[1337\],.*"errors":\[\]'
+      - http:
+          method: POST
+          path: /db/neo4j/tx/commit
+          headers: { Content-Type: application/json }
+          body: '{"statements":[{"statement":"MATCH (p:VsProbe) RETURN count(p), sum(p.value)"}]}'
+          status: 200
+          body_matches: '"data":\[\{"row":\[1,1337\],.*"errors":\[\]'
+      - http:
+          method: POST
+          path: /db/neo4j/tx/commit
+          headers: { Content-Type: application/json }
+          body: '{"statements":[{"statement":"MATCH (p:VsProbe) DETACH DELETE p RETURN count(p)"}]}'
+          status: 200
+          body_matches: '"data":\[\{"row":\[1\],.*"errors":\[\]'
+      - http:
+          method: POST
+          path: /db/neo4j/tx/commit
+          headers: { Content-Type: application/json }
+          body: '{"statements":[{"statement":"MATCH (n) RETURN count(n), collect(labels(n)[0])"}]}'
+          status: 200
+          body_matches: '"data":\[\{"row":\[1,\["Canary"\]\],.*"errors":\[\]'
+      - exec:
+          run: /opt/vulnsuite/vs-bolt-probe
+          expect_exit: 0
+          timeout: 120
+          stdout_matches: '^target: non-loopback yes\nanonymous bolt: ok token=vs-canary-4e7a1c9b3f58\npassword: skipped, authentication is disabled\n$'
+  patched:
+    environment:
+      NEO4J_AUTH: neo4j/vs-7Hq2MxV9kTb4WnR6
+    overlay:
+      - { src: files/common/vs-seed.sh, dest: /opt/vulnsuite/vs-seed.sh, mode: "0755" }
+      - { src: files/common/vs-bolt-probe, dest: /opt/vulnsuite/vs-bolt-probe, mode: "0755" }
+    seed:
+      - run: /opt/vulnsuite/vs-seed.sh
+    verify:
+      - http:
+          path: /
+          status: 200
+          body_matches: '"neo4j_version":"5\.26\.35","neo4j_edition":"community"'
+      - http:
+          method: POST
+          path: /db/neo4j/tx/commit
+          headers: { Content-Type: application/json }
+          body: '{"statements":[{"statement":"MATCH (c:Canary {name: \"marker\"}) RETURN c.source, c.token"}]}'
+          status: 401
+          header_matches: { WWW-Authenticate: 'Basic realm="Neo4j"' }
+          body_matches: '"code":"Neo\.ClientError\.Security\.Unauthorized","message":"No authentication header supplied\."'
+          body_absent: vs-canary-4e7a1c9b3f58
+      - http:
+          method: POST
+          path: /db/neo4j/query/v2
+          headers: { Content-Type: application/json }
+          body: '{"statement":"MATCH (c:Canary {name: \"marker\"}) RETURN c.token"}'
+          status: 401
+          header_matches: { WWW-Authenticate: 'Basic realm="Neo4j"' }
+          body_absent: vs-canary-4e7a1c9b3f58
+      - http:
+          method: POST
+          path: /db/system/tx/commit
+          headers: { Content-Type: application/json }
+          body: '{"statements":[{"statement":"SHOW USERS YIELD user RETURN user"}]}'
+          status: 401
+          body_matches: '"code":"Neo\.ClientError\.Security\.Unauthorized"'
+          body_absent: '"row"'
+      - http:
+          method: POST
+          path: /db/neo4j/tx/commit
+          headers: { Content-Type: application/json }
+          body: '{"statements":[{"statement":"CREATE (p:VsProbe {value: 1337}) RETURN p.value"}]}'
+          status: 401
+          body_matches: '"code":"Neo\.ClientError\.Security\.Unauthorized"'
+          body_absent: "1337"
+      - http:
+          method: POST
+          path: /db/neo4j/tx/commit
+          headers: { Content-Type: application/json, Authorization: "Basic bmVvNGo6dnMtd3Jvbmc=" }
+          body: '{"statements":[{"statement":"MATCH (c:Canary {name: \"marker\"}) RETURN c.source, c.token"}]}'
+          status: 401
+          body_matches: '"code":"Neo\.ClientError\.Security\.Unauthorized","message":"Invalid credential\."'
+          body_absent: vs-canary-4e7a1c9b3f58
+      - http:
+          method: POST
+          path: /db/neo4j/tx/commit
+          headers: { Content-Type: application/json, Authorization: "Basic bmVvNGo6dnMtN0hxMk14VjlrVGI0V25SNg==" }
+          body: '{"statements":[{"statement":"MATCH (c:Canary {name: \"marker\"}) RETURN c.source, c.token"}]}'
+          status: 200
+          body_matches: '^\{"results":\[\{"columns":\["c\.source","c\.token"\],"data":\[\{"row":\["seed","vs-canary-4e7a1c9b3f58"\],.*"errors":\[\]'
+      - http:
+          method: POST
+          path: /db/neo4j/tx/commit
+          headers: { Content-Type: application/json, Authorization: "Basic bmVvNGo6dnMtN0hxMk14VjlrVGI0V25SNg==" }
+          body: '{"statements":[{"statement":"MATCH (n) RETURN count(n), collect(labels(n)[0])"}]}'
+          status: 200
+          body_matches: '"data":\[\{"row":\[1,\["Canary"\]\],.*"errors":\[\]'
+      - exec:
+          run: /opt/vulnsuite/vs-bolt-probe neo4j vs-7Hq2MxV9kTb4WnR6
+          expect_exit: 0
+          timeout: 120
+          stdout_matches: '^target: non-loopback yes\nanonymous bolt: refused reason=The client is unauthorized due to authentication failure\.\nwrong password bolt: refused reason=The client is unauthorized due to authentication failure\.\npassword bolt: ok token=vs-canary-4e7a1c9b3f58\n$'
