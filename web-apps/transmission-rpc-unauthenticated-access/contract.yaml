@@ -1,0 +1,100 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: transmission-rpc-unauthenticated-access
+  summary: >-
+    A Transmission daemon whose RPC interface and web UI listen on every
+    address with rpc-authentication-required off and both the address and the
+    host whitelist disabled, so any network client can open the web UI on
+    port 9091 and call /transmission/rpc: read the session, change settings
+    such as script-torrent-done-filename and add torrents, which together run
+    a program of the caller's choosing as the daemon's user (CWE-306). The
+    patched state starts the same build with rpc-authentication-required on
+    and a password generated at start, so every request needs HTTP Basic
+    credentials. Verified offline by adding a trackerless torrent whose
+    payload is already on disk and letting the done script write one marker
+    file, which the probe removes.
+  vuln_refs: [VS-MISCONF-TRANSMISSION-RPC-NOAUTH]
+  cwe: [CWE-306]
+  severity: critical
+  class: [misconfig]
+  tags: [transmission, bittorrent, json-rpc, unauth, rce, misconfiguration, config-axis]
+  references:
+    - https://github.com/transmission/transmission/blob/main/docs/Editing-Configuration-Files.md#rpc
+    - https://github.com/transmission/transmission/blob/main/docs/rpc-spec.md
+    - https://github.com/transmission/transmission/blob/main/docs/Scripts.md
+    - https://cwe.mitre.org/data/definitions/306.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: custom-only
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: build
+  context: src
+  dockerfile: Dockerfile
+
+service:
+  ports:
+    - { container: 9091, protocol: http }
+  healthcheck:
+    tcp: { port: 9091 }
+    timeout: 60s
+
+states:
+  vulnerable:
+    environment:
+      TRANSMISSION_RPC_BIND: "0.0.0.0"
+      TRANSMISSION_RPC_AUTH: "off"
+    verify:
+      - http:
+          path: /transmission/web/
+          status: 200
+          body_matches: '<title>Transmission Web Interface</title>'
+      - http:
+          method: POST
+          path: /transmission/rpc
+          headers: { Content-Type: application/json }
+          body: '{"method":"session-get"}'
+          status: 409
+          header_matches: { X-Transmission-Session-Id: '^[A-Za-z0-9]{48}$' }
+          header_absent: [WWW-Authenticate]
+      - exec:
+          run: /usr/local/bin/vs-transmission-probe
+          expect_exit: 0
+          timeout: 90
+          stdout_matches: '^client: anonymous\ntarget: non-loopback yes, Host header vs-foreign-host\.example\nweb-ui: 200 Transmission Web Interface\nsession-id: 409 issued\nsession-get: 200 version 4\.1\.0-beta\.2, download-dir /srv/downloads, script-torrent-done-enabled false\nsession-set: 200 script-torrent-done-filename accepted\nread-back: 200 script-torrent-done-enabled true, script-torrent-done-filename /tmp/vs-transmission-done\ntorrent-add: 200 added vs-transmission-payload\ntorrent: 100% done, 0 trackers, 0 peers\nmarker: /tmp/vs-transmission-marker written by the done script as debian-transmission, holds the canary\ntorrent-remove: 200\nrestore: 200\ncleanup: nothing left\n$'
+  patched:
+    environment:
+      TRANSMISSION_RPC_BIND: "0.0.0.0"
+      TRANSMISSION_RPC_AUTH: "required"
+    verify:
+      - http:
+          path: /transmission/web/
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic realm="Transmission"' }
+          body_absent: 'Transmission Web Interface'
+      - http:
+          method: POST
+          path: /transmission/rpc
+          headers: { Content-Type: application/json }
+          body: '{"method":"session-get"}'
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic realm="Transmission"' }
+          header_absent: [X-Transmission-Session-Id]
+      - exec:
+          run: /usr/local/bin/vs-transmission-probe
+          expect_exit: 0
+          timeout: 90
+          stdout_matches: '^client: anonymous\ntarget: non-loopback yes, Host header vs-foreign-host\.example\nweb-ui: 401\nsession-id: 401 not issued\nsession-get: 401 Unauthorized\nsession-set: 401 Unauthorized\nread-back: 401 Unauthorized\ntorrent-add: 401 Unauthorized\nmarker: absent\ncleanup: nothing left\n$'
+      - exec:
+          run: /usr/local/bin/vs-transmission-probe --auth
+          expect_exit: 0
+          timeout: 90
+          stdout_matches: '^client: admin with the generated password\ntarget: non-loopback yes, Host header vs-foreign-host\.example\nweb-ui: 200 Transmission Web Interface\nsession-id: 409 issued\nsession-get: 200 version 4\.1\.0-beta\.2, download-dir /srv/downloads, script-torrent-done-enabled false\nsession-set: 200 script-torrent-done-filename accepted\nread-back: 200 script-torrent-done-enabled true, script-torrent-done-filename /tmp/vs-transmission-done\ntorrent-add: 200 added vs-transmission-payload\ntorrent: 100% done, 0 trackers, 0 peers\nmarker: /tmp/vs-transmission-marker written by the done script as debian-transmission, holds the canary\ntorrent-remove: 200\nrestore: 200\ncleanup: nothing left\n$'
