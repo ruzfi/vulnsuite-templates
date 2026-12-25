@@ -1,0 +1,109 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: selenium-grid-unauthenticated-access
+  summary: >-
+    A Selenium Grid standalone server reachable on port 4444 with no router
+    credentials, which is how the official image starts: any network client
+    can create WebDriver sessions, so it can drive a browser on the server,
+    read local files through file:// navigation and run commands through
+    browser launch arguments (CWE-306). The patched state sets the router
+    username and password, so every request needs HTTP basic authentication.
+    Verified benignly by reading /etc/passwd in one session and writing one
+    marker file from a second one; the probe removes the marker and deletes
+    both sessions.
+  vuln_refs: [VS-MISCONF-SELENIUM-GRID-NOAUTH]
+  cwe: [CWE-306]
+  severity: critical
+  class: [misconfig]
+  tags: [selenium, selenium-grid, webdriver, chromium, unauth, rce, file-read, misconfiguration, config-axis, heavy]
+  references:
+    - https://www.selenium.dev/documentation/grid/getting_started/#warning
+    - https://www.selenium.dev/documentation/grid/configuration/cli_options/#router
+    - https://github.com/SeleniumHQ/docker-selenium/blob/trunk/README.md
+    - https://www.w3.org/TR/webdriver2/#security
+    - https://cwe.mitre.org/data/definitions/306.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:selenium-grid-exposure", "nuclei:selenium-grid"]
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: image
+  image: selenium/standalone-chromium:4.55.0-20261212
+  digest: sha256:d0e779c70b1a656007100111274aebef9e40075a24bb6c138de2025de092e1b3
+
+service:
+  ports:
+    - { container: 4444, protocol: http }
+  healthcheck:
+    tcp: { port: 4444 }
+    timeout: 120s
+
+states:
+  vulnerable:
+    overlay:
+      - { src: files/common/vs-selenium-probe, dest: /usr/local/bin/vs-selenium-probe, mode: "0755" }
+    verify:
+      - http:
+          method: GET
+          path: /status
+          status: 200
+          header_matches: { Content-Type: "application/json" }
+          header_absent: [WWW-Authenticate]
+          body_matches: '"ready":\s*true'
+      - exec:
+          run: /usr/local/bin/vs-selenium-probe
+          expect_exit: 0
+          timeout: 300
+          stdout_matches: '^client: anonymous\ntarget: non-loopback yes\nstatus: 200 ready, 1 node\nsession: 200 chrome session created\nfile-read: file:///etc/passwd has root:x:0:0 and seluser:x:1200\nsession-delete: 200\nexec-session: 200 chrome session created\nmarker: vs-selenium-1337 by seluser\nexec-session-delete: 200\ncleanup: no browser process, no marker\n$'
+  patched:
+    environment:
+      SE_ROUTER_USERNAME: vsoperator
+      SE_ROUTER_PASSWORD: Vs-Selenium-7c3e91d5b20a
+    overlay:
+      - { src: files/common/vs-selenium-probe, dest: /usr/local/bin/vs-selenium-probe, mode: "0755" }
+    verify:
+      - http:
+          method: GET
+          path: /status
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic realm="selenium-server"$' }
+          body_absent: 'ready|nodes'
+      - http:
+          method: POST
+          path: /session
+          headers: { Content-Type: "application/json; charset=utf-8" }
+          body: '{"capabilities":{"alwaysMatch":{"browserName":"chrome"}}}'
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic realm="selenium-server"$' }
+          body_absent: 'sessionId'
+      - http:
+          method: GET
+          path: /status
+          headers: { Authorization: "Basic dnNvcGVyYXRvcjp2cy13cm9uZw==" }
+          status: 401
+          body_absent: 'ready|nodes'
+      - http:
+          method: GET
+          path: /status
+          headers: { Authorization: "Basic dnNvcGVyYXRvcjpWcy1TZWxlbml1bS03YzNlOTFkNWIyMGE=" }
+          status: 200
+          body_matches: '"ready":\s*true'
+      - exec:
+          run: /usr/local/bin/vs-selenium-probe
+          expect_exit: 0
+          timeout: 300
+          stdout_matches: '^client: anonymous\ntarget: non-loopback yes\nstatus: 401 basic challenge\nsession: 401 basic challenge\nexec-session: 401 basic challenge\nmarker: absent\ncleanup: no browser process, no marker\n$'
+      - exec:
+          run: /usr/local/bin/vs-selenium-probe --user vsoperator --password Vs-Selenium-7c3e91d5b20a
+          expect_exit: 0
+          timeout: 300
+          stdout_matches: '^client: basic auth\ntarget: non-loopback yes\nstatus: 200 ready, 1 node\nsession: 200 chrome session created\nfile-read: file:///etc/passwd has root:x:0:0 and seluser:x:1200\nsession-delete: 200\nexec-session: 200 chrome session created\nmarker: vs-selenium-1337 by seluser\nexec-session-delete: 200\ncleanup: no browser process, no marker\n$'
