@@ -1,0 +1,88 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: postgresql-unauthenticated-access
+  summary: >-
+    PostgreSQL server whose pg_hba.conf carries "host all all all trust", the
+    rule the official image writes when POSTGRES_HOST_AUTH_METHOD=trust is
+    set, so any network client connects as the postgres superuser without a
+    password, reads and writes every database and runs operating system
+    commands through COPY ... FROM PROGRAM (CWE-306). The patched state is
+    the image default, scram-sha-256 with a password set, and nothing else.
+    Verified benignly by a passwordless startup at the wire level, by reading
+    a seeded canary row and by running one harmless marker command.
+  vuln_refs: [VS-MISCONF-POSTGRESQL-UNAUTH]
+  cwe: [CWE-306]
+  severity: critical
+  class: [misconfig, exposure]
+  tags: [postgresql, database, unauth, missing-authentication, misconfiguration, config-axis, rce]
+  references:
+    - https://www.postgresql.org/docs/17/auth-trust.html
+    - https://www.postgresql.org/docs/17/auth-pg-hba-conf.html
+    - https://www.postgresql.org/docs/17/sql-copy.html
+    - https://github.com/docker-library/docs/blob/master/postgres/README.md#postgres_host_auth_method
+    - https://cwe.mitre.org/data/definitions/306.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:unauth-psql", "nuclei:pgsql-empty-password"]
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: image
+  image: postgres:17.12
+  digest: sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57
+
+service:
+  ports:
+    - { container: 5432, protocol: tcp }
+  healthcheck:
+    tcp: { port: 5432 }
+    timeout: 120s
+
+states:
+  vulnerable:
+    environment:
+      POSTGRES_HOST_AUTH_METHOD: trust
+    overlay:
+      - { src: files/common/vs-seed.sql, dest: /docker-entrypoint-initdb.d/vs-seed.sql, mode: "0644" }
+      - { src: files/common/vs-pg-probe, dest: /usr/local/bin/vs-pg-probe, mode: "0755" }
+    verify:
+      - net:
+          port: 5432
+          timeout: 10
+          steps:
+            - send: "\0\0\0'\0\x03\0\0user\0postgres\0database\0vsdemo\0\0"
+              expect: "^R\\x00\\x00\\x00\\x08\\x00\\x00\\x00\\x00S[\\s\\S]*is_superuser\\x00on\\x00[\\s\\S]*server_version\\x0017\\.12 [\\s\\S]*Z\\x00\\x00\\x00\\x05I$"
+            - send: "Q\0\0\0(SELECT token FROM canary WHERE id=1\0"
+              expect: "D\\x00\\x00\\x00\\x20\\x00\\x01\\x00\\x00\\x00\\x16vs-canary-3e8a51d7c0b4C\\x00\\x00\\x00\\x0dSELECT 1\\x00Z\\x00\\x00\\x00\\x05I$"
+      - exec:
+          run: /usr/local/bin/vs-pg-probe
+          expect_exit: 0
+          timeout: 60
+          stdout_matches: '^target: non-loopback yes\nanonymous connect: ok user=postgres super=on\nanonymous hba: host all all trust\nanonymous read: ok token=vs-canary-3e8a51d7c0b4\nanonymous program: ok out=1337:postgres\npassword: skipped, no password configured\n$'
+  patched:
+    environment:
+      POSTGRES_PASSWORD: vs-7Lm3QxT9bWk2ZrN6
+    overlay:
+      - { src: files/common/vs-seed.sql, dest: /docker-entrypoint-initdb.d/vs-seed.sql, mode: "0644" }
+      - { src: files/common/vs-pg-probe, dest: /usr/local/bin/vs-pg-probe, mode: "0755" }
+    verify:
+      - net:
+          port: 5432
+          timeout: 10
+          steps:
+            - send: "\0\0\0'\0\x03\0\0user\0postgres\0database\0vsdemo\0\0"
+              expect: "^R\\x00\\x00\\x00\\x17\\x00\\x00\\x00\\x0aSCRAM-SHA-256\\x00\\x00$"
+              expect_absent: "server_version|vs-canary"
+      - exec:
+          run: /usr/local/bin/vs-pg-probe vs-7Lm3QxT9bWk2ZrN6
+          expect_exit: 0
+          timeout: 60
+          stdout_matches: '^target: non-loopback yes\nanonymous connect: refused reason=no password supplied\nwrong password connect: refused reason=password authentication failed for user "postgres"\npassword connect: ok user=postgres super=on\npassword hba: host all all scram-sha-256\npassword read: ok token=vs-canary-3e8a51d7c0b4\n$'
