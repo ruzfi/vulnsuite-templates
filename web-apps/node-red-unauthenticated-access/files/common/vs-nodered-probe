@@ -1,0 +1,119 @@
+#!/usr/local/bin/node
+// Verify probe, run inside the target container against the Node-RED admin
+// HTTP API on the container's own non-loopback address, as a network client
+// would use it. Node.js standard library only.
+//
+//   vs-nodered-probe                             no credentials
+//   vs-nodered-probe --user NAME --password PW   gets a token at /auth/token first
+//
+//  login:        only with --user: the status of the token request
+//  settings:     /settings, the runtime settings the editor loads
+//  flows-before: /flows, the whole deployed configuration
+//  flow-create:  POST /flow adds one tab: inject (once) -> exec -> change
+//  output:       what the command printed, read back from the tab's context
+//  flow-delete:  DELETE /flow/<id> removes the tab again
+//  flows-after:  /flows is compared with the first reading
+//  revoke:       only with --user: the token is revoked
+//
+// The command is  echo "vs-nodered-$((7 * 191)) by $(id -un)" . It writes no
+// file and opens no connection. The probe stops at the first refused step.
+const http = require('http');
+const os = require('os');
+
+const args = process.argv.slice(2);
+let user = '', pass = '';
+for (let i = 0; i < args.length; i++) {
+    if (args[i] === '--user') user = args[++i];
+    else if (args[i] === '--password') pass = args[++i];
+    else { console.log('usage: vs-nodered-probe [--user NAME --password PW]'); process.exit(2); }
+}
+
+let host = '127.0.0.1';
+for (const list of Object.values(os.networkInterfaces())) {
+    for (const a of list) if (a.family === 'IPv4' && !a.internal) host = a.address;
+}
+let token = '';
+
+function call(method, path, body, type) {
+    return new Promise((resolve) => {
+        const headers = { 'Node-RED-API-Version': 'v1' };
+        if (token) headers.Authorization = 'Bearer ' + token;
+        if (body !== undefined) {
+            headers['Content-Type'] = type || 'application/json';
+            headers['Content-Length'] = Buffer.byteLength(body);
+        }
+        const req = http.request({ host, port: 1880, method, path, headers, timeout: 10000 }, (res) => {
+            let data = '';
+            res.on('data', (c) => { data += c; });
+            res.on('end', () => {
+                let json = null;
+                try { json = JSON.parse(data); } catch (e) { json = null; }
+                resolve({ code: res.statusCode, text: data, json });
+            });
+        });
+        req.on('timeout', () => req.destroy());
+        req.on('error', () => resolve({ code: 0, text: '', json: null }));
+        if (body !== undefined) req.write(body);
+        req.end();
+    });
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+(async () => {
+    console.log('client: ' + (user || 'anonymous'));
+    console.log('target: non-loopback ' + (host === '127.0.0.1' ? 'no' : 'yes'));
+
+    if (user) {
+        const q = new URLSearchParams({ client_id: 'node-red-editor', grant_type: 'password', scope: '*', username: user, password: pass });
+        const r = await call('POST', '/auth/token', q.toString(), 'application/x-www-form-urlencoded');
+        console.log('login: ' + r.code);
+        if (r.code !== 200 || !r.json || !r.json.access_token) return;
+        token = r.json.access_token;
+    }
+
+    let r = await call('GET', '/settings');
+    if (r.code === 200 && r.json) {
+        console.log('settings: 200 version=' + (r.json.version ? 'yes' : 'no') + ' user=' + (r.json.user ? r.json.user.username : 'none'));
+    } else {
+        console.log('settings: ' + r.code);
+    }
+
+    r = await call('GET', '/flows');
+    if (r.code !== 200 || !Array.isArray(r.json)) { console.log('flows-before: ' + r.code); }
+    else console.log('flows-before: 200 listed');
+    const before = r.code === 200 ? JSON.stringify(r.json) : null;
+
+    const n = Date.now();
+    const flow = {
+        label: 'vs-probe-' + n,
+        nodes: [
+            { id: 'vsinj' + n, type: 'inject', name: '', props: [{ p: 'payload' }], repeat: '', crontab: '', once: true, onceDelay: 0.1, topic: '', payload: '', payloadType: 'date', x: 100, y: 80, wires: [['vsexe' + n]] },
+            { id: 'vsexe' + n, type: 'exec', command: 'echo "vs-nodered-$((7 * 191)) by $(id -un)"', addpay: '', append: '', useSpawn: 'false', timer: '10', winHide: false, oldrc: false, name: '', x: 300, y: 80, wires: [['vsset' + n], [], []] },
+            { id: 'vsset' + n, type: 'change', name: '', rules: [{ t: 'set', p: 'vs_out', pt: 'flow', to: 'payload', tot: 'msg' }], x: 500, y: 80, wires: [[]] }
+        ],
+        configs: []
+    };
+    r = await call('POST', '/flow', JSON.stringify(flow));
+    if (r.code !== 200 || !r.json || !r.json.id) { console.log('flow-create: ' + r.code); return; }
+    const id = r.json.id;
+    console.log('flow-create: 200 created');
+
+    let out = 'none';
+    for (let i = 0; i < 40; i++) {
+        const c = await call('GET', '/context/flow/' + id + '/vs_out');
+        if (c.code === 200 && c.json && typeof c.json.msg === 'string' && /^string/.test(c.json.format || '')) { out = c.json.msg.trim(); break; }
+        await sleep(250);
+    }
+    console.log('output: ' + out);
+
+    r = await call('DELETE', '/flow/' + id);
+    console.log('flow-delete: ' + r.code);
+
+    r = await call('GET', '/flows');
+    console.log('flows-after: ' + (r.code === 200 && JSON.stringify(r.json) === before ? 'same as before' : 'changed'));
+
+    if (user) {
+        r = await call('POST', '/auth/revoke', JSON.stringify({ token }));
+        console.log('revoke: ' + r.code);
+    }
+})();
