@@ -1,0 +1,82 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: celery-3.1.26-pickle-deserialization
+  summary: >-
+    A Celery 3.1 worker with default settings accepts pickle-serialized task
+    messages, so anyone who can write to its message broker (here a Redis
+    without a password) pushes a crafted message onto the task queue and the
+    worker unpickles it, which is remote code execution (CWE-502). Celery 4.0
+    changed the default serializer and accepted content to JSON; the patched
+    state runs the same task module on Celery 4.0.2, which refuses the message
+    with ContentDisallowed while the broker stays just as open. Verified
+    benignly with a pickle whose only effect is writing one marker file, which
+    the probe removes.
+  vuln_refs: [VS-MISCONF-CELERY-PICKLE]
+  cwe: [CWE-502]
+  severity: critical
+  class: [misconfig]
+  tags: [celery, python, redis, deserialization, pickle, rce, unauth, misconfiguration, needs-sidecar]
+  references:
+    - https://docs.celeryq.dev/en/3.1/userguide/security.html
+    - https://docs.celeryq.dev/en/3.1/configuration.html#celery-accept-content
+    - https://docs.celeryq.dev/en/stable/history/whatsnew-4.0.html#json-is-now-the-default-serializer
+    - https://docs.celeryq.dev/en/stable/userguide/security.html
+    - https://cwe.mitre.org/data/definitions/502.html
+    - https://github.com/vulhub/vulhub/tree/master/celery/celery3_redis_unauth
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: custom-only
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: build
+  context: src
+  dockerfile: Dockerfile
+
+service:
+  ports:
+    - { container: 6379, protocol: redis }
+  environment:
+    CELERY_BROKER_URL: redis://celery-redis:6379/0
+  sidecars:
+    - name: celery-redis
+      image: redis:7-alpine
+      digest: sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+  healthcheck:
+    tcp: { port: 6379 }
+    timeout: 120s
+
+states:
+  vulnerable:
+    verify:
+      - exec:
+          run: "/usr/local/bin/vs-celery-probe inject pickle-v1"
+          expect_exit: 0
+          stdout_matches: '^PASS inject: broker accepted unauthenticated LPUSH on queue celery; worker took both messages; '
+          timeout: 240
+      - exec:
+          run: "/usr/local/bin/vs-celery-probe --expect-vulnerable"
+          expect_exit: 0
+          stdout_matches: '^PASS vulnerable: control add\(1300, 37\) returned 1337; the worker unpickled the injected message: marker=vs1337-<task id>-<worker pid>, written by the celery worker process, removed; its add\(2, 3\) returned 5'
+          timeout: 120
+  patched:
+    overlay:
+      - { src: files/patched/requirements.txt, dest: requirements.txt }
+    verify:
+      - exec:
+          run: "/usr/local/bin/vs-celery-probe inject json-v2"
+          expect_exit: 0
+          stdout_matches: '^PASS inject: broker accepted unauthenticated LPUSH on queue celery; worker took both messages; '
+          timeout: 240
+      - exec:
+          run: "/usr/local/bin/vs-celery-probe --expect-patched"
+          expect_exit: 0
+          stdout_matches: '^PASS patched: control add\(1300, 37\) returned 1337; the worker refused the injected message with ContentDisallowed \(application/x-python-serialize\); marker=absent'
+          timeout: 120
