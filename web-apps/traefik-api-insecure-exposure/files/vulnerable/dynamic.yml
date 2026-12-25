@@ -1,0 +1,24 @@
+http:
+  routers:
+    site:
+      entryPoints: [web]
+      rule: PathPrefix(`/`)
+      service: backend
+    site-internal:
+      entryPoints: [web]
+      rule: PathPrefix(`/internal`)
+      service: backend
+      middlewares: [internal-auth]
+
+  services:
+    backend:
+      loadBalancer:
+        servers:
+          - url: http://traefik-backend:80
+
+  middlewares:
+    internal-auth:
+      basicAuth:
+        realm: internal
+        users:
+          - "vsbackend:$2y$05$B9EQhxCX/JpAeqwgEQZKlOWJ9Vthq5ntr3GMEHmkIixYlgihg66Ee"

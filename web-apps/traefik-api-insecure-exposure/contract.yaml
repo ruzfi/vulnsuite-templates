@@ -1,0 +1,145 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: traefik-api-insecure-exposure
+  summary: >-
+    Traefik started with api.insecure=true serves the dashboard and the whole
+    REST API (/api/rawdata, /api/http/routers, /api/http/middlewares, ...) on
+    the traefik entrypoint (8080) with no authentication, so any network
+    client reads every router, service, backend address and middleware
+    definition, including the basicAuth user hashes held in middlewares
+    (CWE-306, CWE-200). The patched state turns api.insecure off and
+    publishes the API only through a router protected by a basicAuth
+    middleware, the documented secure setup. Verified benignly by reading
+    the configured middleware and service back through the API.
+  vuln_refs: [VS-MISCONF-TRAEFIK-API-INSECURE]
+  cwe: [CWE-306, CWE-200]
+  severity: medium
+  class: [misconfig, exposure]
+  tags: [traefik, reverse-proxy, api, dashboard, unauth, info-disclosure, misconfiguration, config-axis]
+  references:
+    - https://doc.traefik.io/traefik/reference/install-configuration/api-dashboard/
+    - https://doc.traefik.io/traefik/operations/api/
+    - https://doc.traefik.io/traefik/reference/routing-configuration/http/middlewares/basicauth/
+    - https://cwe.mitre.org/data/definitions/306.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:traefik-api-enabled"]
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: image
+  image: traefik:v3.7.15
+  digest: sha256:0f6150202bc1fed72a7bd2107460eaa510e5b8a905f3fdb5b84f2c8619c33368
+
+service:
+  ports:
+    - { container: 80, protocol: http }
+    - { container: 8080, protocol: http, publish: true }
+  sidecars:
+    - name: traefik-backend
+      image: traefik/whoami:v1.11.0
+      digest: sha256:200689790a0a0ea48ca45992e0450bc26ccab5307375b41c84dfc4f2475937ab
+  healthcheck:
+    http: { path: /, status: 200 }
+    timeout: 60s
+
+states:
+  vulnerable:
+    overlay:
+      - { src: files/vulnerable/traefik.yml, dest: /etc/traefik/traefik.yml, mode: "0644" }
+      - { src: files/vulnerable/dynamic.yml, dest: /etc/traefik/dynamic.yml, mode: "0644" }
+    verify:
+      - http:
+          method: GET
+          port: 8080
+          path: /api/http/middlewares/internal-auth@file
+          status: 200
+          header_absent: [WWW-Authenticate]
+          body_matches: '"users":\["vsbackend:\$2y\$05\$B9EQhxCX/JpAeqwgEQZKlOWJ9Vthq5ntr3GMEHmkIixYlgihg66Ee"\]'
+      - http:
+          method: GET
+          port: 8080
+          path: /api/http/services/backend@file
+          status: 200
+          header_absent: [WWW-Authenticate]
+          body_matches: '"url":"http://traefik-backend:80"'
+      - http:
+          method: GET
+          port: 8080
+          path: /api/entrypoints
+          status: 200
+          header_absent: [WWW-Authenticate]
+          body_matches: '(?s)"address":":8080".*"address":":80"'
+      - http:
+          method: GET
+          path: /internal
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic realm="internal"$' }
+  patched:
+    overlay:
+      - { src: files/patched/traefik.yml, dest: /etc/traefik/traefik.yml, mode: "0644" }
+      - { src: files/patched/dynamic.yml, dest: /etc/traefik/dynamic.yml, mode: "0644" }
+    verify:
+      - http:
+          method: GET
+          port: 8080
+          path: /api/http/middlewares/internal-auth@file
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic realm="traefik"$' }
+          body_absent: 'users|vsbackend'
+      - http:
+          method: GET
+          port: 8080
+          path: /api/http/services/backend@file
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic realm="traefik"$' }
+          body_absent: 'traefik-backend'
+      - http:
+          method: GET
+          port: 8080
+          path: /api/entrypoints
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic realm="traefik"$' }
+          body_absent: 'address'
+      - http:
+          method: GET
+          port: 8080
+          path: /dashboard/
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic realm="traefik"$' }
+          body_absent: 'Traefik'
+      - http:
+          method: GET
+          port: 8080
+          path: /api/http/middlewares/internal-auth@file
+          headers: { Authorization: "Basic dnNvcGVyYXRvcjp2cy13cm9uZw==" }
+          status: 401
+          body_absent: 'users|vsbackend'
+      - http:
+          method: GET
+          port: 8080
+          path: /api/http/middlewares/internal-auth@file
+          headers: { Authorization: "Basic dnNvcGVyYXRvcjpWcy1UcmFlZmlrLTliMmY2MGM4MWU3ZA==" }
+          status: 200
+          body_matches: '"users":\["vsbackend:\$2y\$05\$B9EQhxCX/JpAeqwgEQZKlOWJ9Vthq5ntr3GMEHmkIixYlgihg66Ee"\]'
+      - http:
+          method: GET
+          port: 8080
+          path: /api/rawdata
+          headers: { Authorization: "Basic dnNvcGVyYXRvcjpWcy1UcmFlZmlrLTliMmY2MGM4MWU3ZA==" }
+          status: 200
+          body_matches: '"api@file":\{"entryPoints":\["traefik"\],"middlewares":\["api-auth@file"\],"service":"api@internal"'
+          body_absent: '"(api|dashboard)@internal":\{"entryPoints"'
+      - http:
+          method: GET
+          path: /internal
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic realm="internal"$' }
