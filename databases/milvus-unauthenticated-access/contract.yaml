@@ -1,0 +1,320 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: milvus-unauthenticated-access
+  summary: >-
+    Milvus vector database (standalone) started with authorization disabled
+    (common.security.authorizationEnabled=false, the shipped default), so
+    every client that reaches the RESTful and gRPC API (19530) lists,
+    describes, reads and searches collections, lists the user accounts and
+    creates, writes and drops collections without credentials (CWE-306). The
+    patched state enables authorization and sets a random root password in
+    place of the default root:Milvus, nothing else. Verified benignly by
+    reading a seeded canary collection and entity, and by creating, writing,
+    reading back and dropping one probe collection.
+  vuln_refs: [VS-MISCONF-MILVUS-UNAUTH]
+  cwe: [CWE-306]
+  severity: high
+  class: [misconfig, exposure]
+  tags: [milvus, database, vector-database, grpc, ai, unauth, missing-authentication, misconfiguration, config-axis, multi-arch]
+  references:
+    - https://milvus.io/docs/authenticate.md
+    - https://milvus.io/docs/configure_common.md
+    - https://milvus.io/docs/install_standalone-docker.md
+    - https://milvus.io/api-reference/restful/v2.6.x/About.md
+    - https://github.com/milvus-io/milvus/blob/v2.6.28/configs/milvus.yaml
+    - https://hub.docker.com/r/milvusdb/milvus
+    - https://cwe.mitre.org/data/definitions/306.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: custom-only
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: image
+  image: milvusdb/milvus:v2.6.28
+  digest: sha256:1c0ca725606660bccb044061eaa8e55ff799e7c89d9283c77ee4b72f17fbc730
+
+service:
+  ports:
+    - { container: 19530, protocol: http }
+  command: ["milvus", "run", "standalone"]
+  environment:
+    DEPLOY_MODE: STANDALONE
+    ETCD_USE_EMBED: "true"
+    ETCD_DATA_DIR: /var/lib/milvus/etcd
+    COMMON_STORAGETYPE: local
+  healthcheck:
+    tcp: {}
+    timeout: 180s
+
+states:
+  vulnerable:
+    overlay:
+      - { src: files/common/vs-seed.sh, dest: /opt/vulnsuite/vs-seed.sh, mode: "0755" }
+    seed:
+      - run: /opt/vulnsuite/vs-seed.sh
+    verify:
+      - http:
+          method: POST
+          path: /v2/vectordb/collections/list
+          headers: { Content-Type: application/json }
+          body: '{}'
+          status: 200
+          body_matches: '^\{"code":0,"data":\["vs_canary"\]\}\s*$'
+          header_absent: [WWW-Authenticate]
+      - http:
+          method: POST
+          path: /v2/vectordb/collections/describe
+          headers: { Content-Type: application/json }
+          body: '{"collectionName":"vs_canary"}'
+          status: 200
+          body_matches: '"collectionName":"vs_canary","consistencyLevel":"Strong",.*"load":"LoadStateLoaded"'
+      - http:
+          method: POST
+          path: /v2/vectordb/entities/get
+          headers: { Content-Type: application/json }
+          body: '{"collectionName":"vs_canary","id":[1],"outputFields":["source","token"],"consistencyLevel":"Strong"}'
+          status: 200
+          body_matches: '^\{"code":0,"cost":0,"data":\[\{"id":1,"source":"seed","token":"vs-canary-9f838bb24af0"\}\]\}\s*$'
+      - http:
+          method: POST
+          path: /v2/vectordb/entities/search
+          headers: { Content-Type: application/json }
+          body: '{"collectionName":"vs_canary","data":[[0.1,0.2,0.3,0.4]],"limit":1,"outputFields":["token"],"consistencyLevel":"Strong"}'
+          status: 200
+          body_matches: '"data":\[\{"distance":[0-9.]+,"id":1,"token":"vs-canary-9f838bb24af0"\}\]'
+      - net:
+          timeout: 20
+          steps:
+            - send: "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n\0\0\0\x04\0\0\0\0\0\0\0h\x01\x04\0\0\0\x01\x03\x04POST\x06\x04http\x042/milvus.proto.milvus.MilvusService/ShowCollections\x01\x06milvus\x0f\x10\x10application/grpc\0\x02te\x08trailers\0\0\x05\0\x01\0\0\0\x01\0\0\0\0\0"
+              expect: '\n\x00\x12\tvs_canary.*\x010$'
+              expect_absent: vs_probe
+      - http:
+          method: POST
+          path: /v2/vectordb/users/list
+          headers: { Content-Type: application/json }
+          body: '{}'
+          status: 200
+          body_matches: '^\{"code":0,"data":\["root"\]\}\s*$'
+      - http:
+          method: POST
+          path: /v2/vectordb/collections/create
+          headers: { Content-Type: application/json }
+          body: '{"collectionName":"vs_probe","dimension":4,"params":{"consistencyLevel":"Strong"}}'
+          status: 200
+          body_matches: '^\{"code":0,"data":\{\}\}\s*$'
+      - http:
+          method: POST
+          path: /v2/vectordb/entities/insert
+          headers: { Content-Type: application/json }
+          body: '{"collectionName":"vs_probe","data":[{"id":7,"vector":[0.5,0.5,0.5,0.5],"value":1337}]}'
+          status: 200
+          body_matches: '"data":\{"insertCount":1,"insertIds":\[7\]\}'
+      - http:
+          method: POST
+          path: /v2/vectordb/entities/query
+          headers: { Content-Type: application/json }
+          body: '{"collectionName":"vs_probe","filter":"id >= 0","outputFields":["count(*)"],"consistencyLevel":"Strong"}'
+          status: 200
+          body_matches: '^\{"code":0,"cost":0,"data":\[\{"count\(\*\)":1\}\]\}\s*$'
+      - http:
+          method: POST
+          path: /v2/vectordb/entities/get
+          headers: { Content-Type: application/json }
+          body: '{"collectionName":"vs_probe","id":[7],"outputFields":["value"],"consistencyLevel":"Strong"}'
+          status: 200
+          body_matches: '^\{"code":0,"cost":0,"data":\[\{"id":7,"value":1337\}\]\}\s*$'
+      - http:
+          method: POST
+          path: /v2/vectordb/entities/delete
+          headers: { Content-Type: application/json }
+          body: '{"collectionName":"vs_probe","filter":"id == 7"}'
+          status: 200
+          body_matches: '^\{"code":0,"data":\{"deleteCount":1\}\}\s*$'
+      - http:
+          method: POST
+          path: /v2/vectordb/entities/get
+          headers: { Content-Type: application/json }
+          body: '{"collectionName":"vs_probe","id":[7],"outputFields":["value"],"consistencyLevel":"Strong"}'
+          status: 200
+          body_matches: '^\{"code":0,"cost":0,"data":\[\]\}\s*$'
+          body_absent: '1337'
+      - http:
+          method: POST
+          path: /v2/vectordb/collections/drop
+          headers: { Content-Type: application/json }
+          body: '{"collectionName":"vs_probe"}'
+          status: 200
+          body_matches: '^\{"code":0,"data":\{\}\}\s*$'
+      - http:
+          method: POST
+          path: /v2/vectordb/collections/has
+          headers: { Content-Type: application/json }
+          body: '{"collectionName":"vs_probe"}'
+          status: 200
+          body_matches: '^\{"code":0,"data":\{"has":false\}\}\s*$'
+      - http:
+          method: POST
+          path: /v2/vectordb/collections/list
+          headers: { Content-Type: application/json }
+          body: '{}'
+          status: 200
+          body_matches: '^\{"code":0,"data":\["vs_canary"\]\}\s*$'
+          body_absent: vs_probe
+      - http:
+          method: POST
+          path: /v2/vectordb/entities/query
+          headers: { Content-Type: application/json }
+          body: '{"collectionName":"vs_canary","filter":"id >= 0","outputFields":["count(*)"],"consistencyLevel":"Strong"}'
+          status: 200
+          body_matches: '^\{"code":0,"cost":0,"data":\[\{"count\(\*\)":1\}\]\}\s*$'
+  patched:
+    environment:
+      COMMON_SECURITY_AUTHORIZATIONENABLED: "true"
+      COMMON_SECURITY_DEFAULTROOTPASSWORD: vs-7RemDFWoTDOUQrQHVgBBtUJ9OsYJ8nm3
+    overlay:
+      - { src: files/common/vs-seed.sh, dest: /opt/vulnsuite/vs-seed.sh, mode: "0755" }
+    seed:
+      - run: /opt/vulnsuite/vs-seed.sh vs-7RemDFWoTDOUQrQHVgBBtUJ9OsYJ8nm3
+    verify:
+      - http:
+          method: POST
+          path: /v2/vectordb/collections/list
+          headers: { Content-Type: application/json }
+          body: '{}'
+          status: 401
+          body_matches: '^\{"code":1800,"message":"user hasn''t authenticated"\}\s*$'
+          body_absent: vs_canary
+      - http:
+          method: POST
+          path: /v2/vectordb/collections/describe
+          headers: { Content-Type: application/json }
+          body: '{"collectionName":"vs_canary"}'
+          status: 401
+          body_matches: '^\{"code":1800,"message":"user hasn''t authenticated"\}\s*$'
+          body_absent: collectionName
+      - http:
+          method: POST
+          path: /v2/vectordb/entities/get
+          headers: { Content-Type: application/json }
+          body: '{"collectionName":"vs_canary","id":[1],"outputFields":["source","token"],"consistencyLevel":"Strong"}'
+          status: 401
+          body_matches: '^\{"code":1800,"message":"user hasn''t authenticated"\}\s*$'
+          body_absent: vs-canary-9f838bb24af0
+      - http:
+          method: POST
+          path: /v2/vectordb/entities/search
+          headers: { Content-Type: application/json }
+          body: '{"collectionName":"vs_canary","data":[[0.1,0.2,0.3,0.4]],"limit":1,"outputFields":["token"],"consistencyLevel":"Strong"}'
+          status: 401
+          body_matches: '^\{"code":1800,"message":"user hasn''t authenticated"\}\s*$'
+          body_absent: vs-canary-9f838bb24af0
+      - net:
+          timeout: 20
+          steps:
+            - send: "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n\0\0\0\x04\0\0\0\0\0\0\0h\x01\x04\0\0\0\x01\x03\x04POST\x06\x04http\x042/milvus.proto.milvus.MilvusService/ShowCollections\x01\x06milvus\x0f\x10\x10application/grpc\0\x02te\x08trailers\0\0\x05\0\x01\0\0\0\x01\0\0\0\0\0"
+              expect: '\x0216$'
+              expect_absent: vs_canary
+      - http:
+          method: POST
+          path: /v2/vectordb/users/list
+          headers: { Content-Type: application/json }
+          body: '{}'
+          status: 401
+          body_matches: '^\{"code":1800,"message":"user hasn''t authenticated"\}\s*$'
+          body_absent: root
+      - http:
+          method: POST
+          path: /v2/vectordb/collections/create
+          headers: { Content-Type: application/json }
+          body: '{"collectionName":"vs_probe","dimension":4,"params":{"consistencyLevel":"Strong"}}'
+          status: 401
+          body_matches: '^\{"code":1800,"message":"user hasn''t authenticated"\}\s*$'
+      - http:
+          method: POST
+          path: /v2/vectordb/entities/insert
+          headers: { Content-Type: application/json }
+          body: '{"collectionName":"vs_probe","data":[{"id":7,"vector":[0.5,0.5,0.5,0.5],"value":1337}]}'
+          status: 401
+          body_matches: '^\{"code":1800,"message":"user hasn''t authenticated"\}\s*$'
+          body_absent: insertCount
+      - http:
+          method: POST
+          path: /v2/vectordb/entities/delete
+          headers: { Content-Type: application/json }
+          body: '{"collectionName":"vs_canary","filter":"id == 7"}'
+          status: 401
+          body_matches: '^\{"code":1800,"message":"user hasn''t authenticated"\}\s*$'
+          body_absent: deleteCount
+      - http:
+          method: POST
+          path: /v2/vectordb/collections/drop
+          headers: { Content-Type: application/json }
+          body: '{"collectionName":"vs_probe"}'
+          status: 401
+          body_matches: '^\{"code":1800,"message":"user hasn''t authenticated"\}\s*$'
+      - http:
+          method: POST
+          path: /v2/vectordb/collections/list
+          headers: { Content-Type: application/json, Authorization: "Bearer root:Milvus" }
+          body: '{}'
+          status: 401
+          body_matches: '^\{"code":1800,"message":"user hasn''t authenticated"\}\s*$'
+          body_absent: vs_canary
+      - http:
+          method: POST
+          path: /v2/vectordb/collections/list
+          headers: { Content-Type: application/json, Authorization: "Bearer root:vs-wrong-password" }
+          body: '{}'
+          status: 401
+          body_matches: '^\{"code":1800,"message":"user hasn''t authenticated"\}\s*$'
+          body_absent: vs_canary
+      - http:
+          method: POST
+          path: /v2/vectordb/collections/list
+          headers: { Content-Type: application/json, Authorization: "Bearer root:vs-7RemDFWoTDOUQrQHVgBBtUJ9OsYJ8nm3" }
+          body: '{}'
+          status: 200
+          body_matches: '^\{"code":0,"data":\["vs_canary"\]\}\s*$'
+          body_absent: vs_probe
+      - http:
+          method: POST
+          path: /v2/vectordb/collections/describe
+          headers: { Content-Type: application/json, Authorization: "Bearer root:vs-7RemDFWoTDOUQrQHVgBBtUJ9OsYJ8nm3" }
+          body: '{"collectionName":"vs_canary"}'
+          status: 200
+          body_matches: '"collectionName":"vs_canary","consistencyLevel":"Strong",.*"load":"LoadStateLoaded"'
+      - http:
+          method: POST
+          path: /v2/vectordb/entities/get
+          headers: { Content-Type: application/json, Authorization: "Bearer root:vs-7RemDFWoTDOUQrQHVgBBtUJ9OsYJ8nm3" }
+          body: '{"collectionName":"vs_canary","id":[1],"outputFields":["source","token"],"consistencyLevel":"Strong"}'
+          status: 200
+          body_matches: '^\{"code":0,"cost":0,"data":\[\{"id":1,"source":"seed","token":"vs-canary-9f838bb24af0"\}\]\}\s*$'
+      - http:
+          method: POST
+          path: /v2/vectordb/entities/search
+          headers: { Content-Type: application/json, Authorization: "Bearer root:vs-7RemDFWoTDOUQrQHVgBBtUJ9OsYJ8nm3" }
+          body: '{"collectionName":"vs_canary","data":[[0.1,0.2,0.3,0.4]],"limit":1,"outputFields":["token"],"consistencyLevel":"Strong"}'
+          status: 200
+          body_matches: '"data":\[\{"distance":[0-9.]+,"id":1,"token":"vs-canary-9f838bb24af0"\}\]'
+      - http:
+          method: POST
+          path: /v2/vectordb/entities/query
+          headers: { Content-Type: application/json, Authorization: "Bearer root:vs-7RemDFWoTDOUQrQHVgBBtUJ9OsYJ8nm3" }
+          body: '{"collectionName":"vs_canary","filter":"id >= 0","outputFields":["count(*)"],"consistencyLevel":"Strong"}'
+          status: 200
+          body_matches: '^\{"code":0,"cost":0,"data":\[\{"count\(\*\)":1\}\]\}\s*$'
+      - net:
+          timeout: 20
+          steps:
+            - send: "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n\0\0\0\x04\0\0\0\0\0\0\0h\x01\0\0\0\0\x01\x03\x04POST\x06\x04http\x042/milvus.proto.milvus.MilvusService/ShowCollections\x01\x06milvus\x0f\x10\x10application/grpc\0\x02te\x08trailers\0\0H\t\x04\0\0\0\x01\0\rauthorization8cm9vdDp2cy03UmVtREZXb1RET1VRclFIVmdCQnRVSjlPc1lKOG5tMw==\0\0\x05\0\x01\0\0\0\x01\0\0\0\0\0"
+              expect: '\n\x00\x12\tvs_canary.*\x010$'
+              expect_absent: vs_probe
