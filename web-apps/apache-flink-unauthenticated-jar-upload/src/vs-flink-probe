@@ -1,0 +1,50 @@
+#!/bin/bash
+# Walks the JobManager REST API on 127.0.0.1:8081 the way an anonymous client
+# does: uploads /opt/vs/vs-flink-job.jar through /jars/upload, runs it through
+# /jars/<id>/run with a fresh nonce as its only argument, and deletes it
+# again. The jar's entry class runs one fixed command in the JobManager and
+# throws, so the run request answers 400 with the command output in the
+# exception message. No credentials or cookies are sent.
+set -u
+API=http://127.0.0.1:8081
+JAR=/opt/vs/vs-flink-job.jar
+out=$(mktemp)
+trap 'rm -f "$out"' EXIT
+nonce=$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')
+
+code=$(curl -s -o "$out" -w '%{http_code}' "$API/config")
+echo "config: $code $(grep -o '"web-submit":[a-z]*' "$out")"
+
+code=$(curl -s -o "$out" -w '%{http_code}' -X POST -F "jarfile=@$JAR;type=application/x-java-archive" "$API/jars/upload")
+id=$(grep -o '[0-9a-f-]\{36\}_vs-flink-job\.jar' "$out" | head -n1)
+if [ "$code" = "200" ] && [ -n "$id" ]; then
+  echo "upload: 200 stored"
+else
+  echo "upload: $code $(head -c 200 "$out")"
+  id="00000000-0000-0000-0000-000000000000_vs-flink-job.jar"
+fi
+
+code=$(curl -s -o "$out" -w '%{http_code}' -X POST -H 'Content-Type: application/json' \
+  -d "{\"programArgsList\":[\"$nonce\"]}" "$API/jars/$id/run")
+got=$(grep -o "vs-flink-job nonce=$nonce output=\[[^]]*\]" "$out" | head -n1)
+if [ -n "$got" ]; then
+  echo "run: $code main() ran, nonce echoed, ${got#*nonce=$nonce }"
+else
+  echo "run: $code $(head -c 200 "$out")"
+fi
+
+code=$(curl -s -o "$out" -w '%{http_code}' -X DELETE "$API/jars/$id")
+echo "delete: $code"
+
+code=$(curl -s -o "$out" -w '%{http_code}' "$API/jars")
+if [ "$code" = "200" ]; then
+  if grep -q "$id" "$out"; then echo "jars: 200 uploaded jar still listed"; else echo "jars: 200 uploaded jar not listed"; fi
+else
+  echo "jars: $code"
+fi
+
+code=$(curl -s -o "$out" -w '%{http_code}' "$API/jobs/overview")
+echo "jobs: $code $(grep -o '"jid"' "$out" | wc -l | tr -d ' ') submitted"
+
+n=$(ls /tmp/flink-web-*/flink-web-upload/ 2>/dev/null | grep -c '_vs-flink-job\.jar$')
+echo "upload directory: $n copies of the jar"

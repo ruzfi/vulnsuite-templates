@@ -1,0 +1,79 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: apache-flink-unauthenticated-jar-upload
+  summary: >-
+    An Apache Flink JobManager has no authentication on its REST API and web UI
+    on port 8081, and jar submission through it is enabled by default
+    (web.submit.enable: true): any network client can upload a jar through
+    /jars/upload and run it through /jars/{id}/run, which executes the jar's
+    main method inside the JobManager (CWE-306). The patched state sets
+    web.submit.enable and web.cancel.enable to false, which removes those
+    endpoints. Verified benignly by uploading a jar that runs one fixed command,
+    reading its output from the run response, and deleting the jar.
+  vuln_refs: [VS-MISCONF-FLINK-JAR-UPLOAD-UNAUTH]
+  cwe: [CWE-306]
+  severity: critical
+  class: [misconfig]
+  tags: [apache, flink, jobmanager, unauth, rce, file-upload, misconfiguration, config-axis, java]
+  references:
+    - https://flink.apache.org/what-is-flink/security/
+    - https://nightlies.apache.org/flink/flink-docs-release-2.3/docs/ops/rest_api/
+    - https://nightlies.apache.org/flink/flink-docs-release-2.3/docs/deployment/config/
+    - https://nightlies.apache.org/flink/flink-docs-release-2.3/docs/deployment/security/security-ssl/
+    - https://cwe.mitre.org/data/definitions/306.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:apache-flink-unauth-rce"]
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: build
+  context: src
+  dockerfile: Dockerfile
+
+service:
+  ports: [ { container: 8081, protocol: http } ]
+  healthcheck:
+    http: { path: /, status: 200 }
+    timeout: 180s
+
+states:
+  vulnerable:
+    verify:
+      - http:
+          method: GET
+          path: "/config"
+          status: 200
+          body_matches: '"flink-version":"2\.3\.1".*"web-submit":true,"web-cancel":true'
+      - exec:
+          run: /usr/local/bin/vs-flink-probe
+          expect_exit: 0
+          stdout_matches: '^config: 200 "web-submit":true\nupload: 200 stored\nrun: 400 main\(\) ran, nonce echoed, output=\[vs-flink-1337 by flink\]\ndelete: 200\njars: 200 uploaded jar not listed\njobs: 200 0 submitted\nupload directory: 0 copies of the jar\n$'
+          timeout: 120
+  patched:
+    overlay:
+      - { src: files/patched/web-options.yaml, dest: web-options.yaml }
+    verify:
+      - http:
+          method: GET
+          path: "/config"
+          status: 200
+          body_matches: '"flink-version":"2\.3\.1".*"web-submit":false,"web-cancel":false'
+      - http:
+          method: GET
+          path: "/jars"
+          status: 404
+          body_absent: '"files"'
+      - exec:
+          run: /usr/local/bin/vs-flink-probe
+          expect_exit: 0
+          stdout_matches: '^config: 200 "web-submit":false\nupload: 400 \{"errors":\["POST request not allowed"\]\}\nrun: 404 \{"errors":\["Not found: /jars/[0-9a-f_-]+vs-flink-job\.jar/run"\]\}\ndelete: 404\njars: 404\njobs: 200 0 submitted\nupload directory: 0 copies of the jar\n$'
+          timeout: 120
