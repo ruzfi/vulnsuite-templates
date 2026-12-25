@@ -1,0 +1,7 @@
+<service name="VsProbe">
+    <description>vulnsuite probe service: one operation that returns a fixed string</description>
+    <parameter name="ServiceClass">VsProbe</parameter>
+    <operation name="marker">
+        <messageReceiver class="org.apache.axis2.rpc.receivers.RPCMessageReceiver"/>
+    </operation>
+</service>

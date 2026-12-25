@@ -1,0 +1,121 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: apache-axis2-default-login
+  summary: >-
+    The Apache Axis2 web application deployed on Tomcat with its
+    administration console still using the account that ships in
+    WEB-INF/conf/axis2.xml, admin / axis2. Anyone who reaches port 8080 logs
+    in at /axis2/axis2-admin/login with the well-known pair and uploads a
+    service archive (.aar) through the console, which Axis2 hot-deploys and
+    runs: code execution as the servlet container (CWE-1392, CWE-521). The
+    patched state changes the password parameter in axis2.xml to a long
+    random one. Verified benignly by uploading, invoking and removing a
+    service whose one operation returns a fixed string.
+  vuln_refs: [VS-MISCONF-AXIS2-ADMIN-DEFAULT-LOGIN]
+  cwe: [CWE-1392, CWE-521]
+  severity: critical
+  class: [misconfig, default-login]
+  tags: [axis2, apache, java, tomcat, soap, admin-console, default-credentials, service-upload, rce, misconfiguration, config-axis]
+  references:
+    - https://axis.apache.org/axis2/java/core/docs/webadminguide.html
+    - https://axis.apache.org/axis2/java/core/docs/installationguide.html
+    - https://nvd.nist.gov/vuln/detail/CVE-2010-0219
+    - https://www.rapid7.com/db/modules/exploit/multi/http/axis2_deployer/
+    - https://cwe.mitre.org/data/definitions/1392.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: custom-only
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: build
+  context: src
+
+requires:
+  arch: [amd64, arm64]
+
+service:
+  ports:
+    - { container: 8080, protocol: http }
+  healthcheck:
+    http: { path: /axis2/services/Version/getVersion, status: 200 }
+    timeout: 180s
+
+states:
+  vulnerable:
+    verify:
+      - http:
+          method: GET
+          path: "/axis2/services/Version/getVersion"
+          status: 200
+          body_matches: "the Axis2 version is 1\\.8\\.2<"
+      - http:
+          method: GET
+          path: "/axis2/axis2-admin/index"
+          status: 302
+          header_matches: { Location: "^welcome$" }
+          body_absent: "axis2-admin/logout"
+      - http:
+          method: POST
+          path: "/axis2/axis2-admin/login"
+          headers:
+            Content-Type: application/x-www-form-urlencoded
+          body: "userName=admin&password=vs-wrong&submit=+Login+"
+          status: 302
+          header_matches: { Location: "^welcome\\?failed=true$" }
+      - http:
+          method: POST
+          path: "/axis2/axis2-admin/login"
+          headers:
+            Content-Type: application/x-www-form-urlencoded
+          body: "userName=admin&password=axis2&submit=+Login+"
+          status: 302
+          header_matches: { Location: "^index(;jsessionid=[0-9A-F]+)?$" }
+      - exec:
+          run: "/opt/vs/vs-axis2-probe.sh"
+          expect_exit: 0
+          stdout_matches: '^anonymous: root=200 login-page=200 index=302 \[welcome\] upload=302 \[welcome\]\nwrong password: login=302 \[welcome\?failed=true\]\ndefault password: login=302 \[index\]\ndefault password: index=200 \[none\] admin-page=yes\ndefault password: upload-page=200 \[none\] hot-deployment=yes\ndefault password: upload=302 \[upload\?status=\]\nservice: marker=200 \[vs-axis2-deploy-marker-1337\]\nservice: marker-after-removal=404\npatched password: login=302 \[welcome\?failed=true\]\npatched password: index=302 \[welcome\] admin-page=no\npatched password: upload-page=302 \[welcome\] hot-deployment=no\n$'
+          timeout: 180
+  patched:
+    overlay:
+      - { src: files/patched/axis2-admin.sed, dest: axis2-admin.sed }
+    verify:
+      - http:
+          method: GET
+          path: "/axis2/services/Version/getVersion"
+          status: 200
+          body_matches: "the Axis2 version is 1\\.8\\.2<"
+      - http:
+          method: GET
+          path: "/axis2/axis2-admin/index"
+          status: 302
+          header_matches: { Location: "^welcome$" }
+          body_absent: "axis2-admin/logout"
+      - http:
+          method: POST
+          path: "/axis2/axis2-admin/login"
+          headers:
+            Content-Type: application/x-www-form-urlencoded
+          body: "userName=admin&password=axis2&submit=+Login+"
+          status: 302
+          header_matches: { Location: "^welcome\\?failed=true$" }
+      - http:
+          method: POST
+          path: "/axis2/axis2-admin/login"
+          headers:
+            Content-Type: application/x-www-form-urlencoded
+          body: "userName=admin&password=vs-Qm4xT7pLw2Zr9KdN8hVc&submit=+Login+"
+          status: 302
+          header_matches: { Location: "^index(;jsessionid=[0-9A-F]+)?$" }
+      - exec:
+          run: "/opt/vs/vs-axis2-probe.sh"
+          expect_exit: 0
+          stdout_matches: '^anonymous: root=200 login-page=200 index=302 \[welcome\] upload=302 \[welcome\]\nwrong password: login=302 \[welcome\?failed=true\]\ndefault password: login=302 \[welcome\?failed=true\]\ndefault password: index=302 \[welcome\] admin-page=no\ndefault password: upload-page=302 \[welcome\] hot-deployment=no\ndefault password: upload=403 \[none\]\nservice: marker=404 \[none\]\nservice: marker-after-removal=404\npatched password: login=302 \[index\]\npatched password: index=200 \[none\] admin-page=yes\npatched password: upload-page=200 \[none\] hot-deployment=yes\n$'
+          timeout: 180
