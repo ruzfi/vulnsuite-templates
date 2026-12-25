@@ -1,0 +1,99 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: aria2-rpc-unauthenticated-access
+  summary: >-
+    An aria2 daemon started with --enable-rpc --rpc-listen-all and no
+    --rpc-secret, so any network client can call its JSON-RPC interface on
+    port 6800: read the configuration and, with aria2.addUri and the dir and
+    out options, make the daemon fetch a URL and write the response to a path
+    of the caller's choosing, the usual route to code execution (CWE-306). The
+    patched state starts the same daemon with --rpc-secret, so every aria2.*
+    method needs the token. Verified benignly by having the daemon fetch a
+    canary from a loopback listener and write it to one marker file outside
+    the download directory, which the probe removes.
+  vuln_refs: [VS-MISCONF-ARIA2-RPC-NOSECRET]
+  cwe: [CWE-306]
+  severity: critical
+  class: [misconfig]
+  tags: [aria2, json-rpc, unauth, file-write, rce, misconfiguration, config-axis]
+  references:
+    - https://aria2.github.io/manual/en/html/aria2c.html#rpc-options
+    - https://aria2.github.io/manual/en/html/aria2c.html#rpc-authorization-secret-token
+    - https://aria2.github.io/manual/en/html/aria2c.html#aria2.addUri
+    - https://cwe.mitre.org/data/definitions/306.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: custom-only
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: build
+  context: src
+  dockerfile: Dockerfile
+
+service:
+  ports:
+    - { container: 6800, protocol: http }
+  healthcheck:
+    tcp: { port: 6800 }
+    timeout: 60s
+
+states:
+  vulnerable:
+    command: ["aria2c", "--no-conf", "--enable-rpc", "--rpc-listen-all", "--rpc-listen-port=6800", "--dir=/srv/downloads"]
+    verify:
+      - http:
+          method: POST
+          path: /jsonrpc
+          headers: { Content-Type: application/json }
+          body: '{"jsonrpc":"2.0","id":"vs","method":"system.listMethods","params":[]}'
+          status: 200
+          body_matches: '"result":\["aria2\.addUri",'
+      - http:
+          method: POST
+          path: /jsonrpc
+          headers: { Content-Type: application/json }
+          body: '{"jsonrpc":"2.0","id":"vs","method":"aria2.getVersion","params":[]}'
+          status: 200
+          body_matches: '"version":"1\.37\.0"'
+          body_absent: "Unauthorized"
+      - exec:
+          run: /usr/local/bin/vs-aria2-probe
+          expect_exit: 0
+          timeout: 60
+          stdout_matches: '^client: anonymous\ntarget: non-loopback yes\nlistMethods: 200 aria2\.addUri listed\ngetVersion: 200 1\.37\.0\ndownload-dir: 200 /srv/downloads\naddUri: 200 accepted\ndownload: complete\nlistener: fetched by aria2/1\.37\.0\nmarker: /tmp/vs-aria2-marker holds the canary, owner aria2\nremoveDownloadResult: 200 OK\ncleanup: nothing left\n$'
+  patched:
+    command: ["aria2c", "--no-conf", "--enable-rpc", "--rpc-listen-all", "--rpc-listen-port=6800", "--dir=/srv/downloads", "--rpc-secret=6d0f3b9a71c84e52a8f1c7d92e4b05a36f8e1d7c"]
+    verify:
+      - http:
+          method: POST
+          path: /jsonrpc
+          headers: { Content-Type: application/json }
+          body: '{"jsonrpc":"2.0","id":"vs","method":"system.listMethods","params":[]}'
+          status: 200
+          body_matches: '"result":\["aria2\.addUri",'
+      - http:
+          method: POST
+          path: /jsonrpc
+          headers: { Content-Type: application/json }
+          body: '{"jsonrpc":"2.0","id":"vs","method":"aria2.getVersion","params":[]}'
+          status: 400
+          body_matches: '"error":\{"code":1,"message":"Unauthorized"\}'
+          body_absent: '"version"'
+      - exec:
+          run: /usr/local/bin/vs-aria2-probe
+          expect_exit: 0
+          timeout: 60
+          stdout_matches: '^client: anonymous\ntarget: non-loopback yes\nlistMethods: 200 aria2\.addUri listed\ngetVersion: 400 error 1 Unauthorized\ndownload-dir: 400 error 1 Unauthorized\naddUri: 400 error 1 Unauthorized\nlistener: no request\nmarker: absent\ncleanup: nothing left\n$'
+      - exec:
+          run: /usr/local/bin/vs-aria2-probe --token 6d0f3b9a71c84e52a8f1c7d92e4b05a36f8e1d7c
+          expect_exit: 0
+          timeout: 60
+          stdout_matches: '^client: token\ntarget: non-loopback yes\nlistMethods: 200 aria2\.addUri listed\ngetVersion: 200 1\.37\.0\ndownload-dir: 200 /srv/downloads\naddUri: 200 accepted\ndownload: complete\nlistener: fetched by aria2/1\.37\.0\nmarker: /tmp/vs-aria2-marker holds the canary, owner aria2\nremoveDownloadResult: 200 OK\ncleanup: nothing left\n$'
