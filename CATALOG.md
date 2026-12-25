@@ -2,7 +2,7 @@
 
 # Catalog
 
-594 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
+652 target(s). Regenerate with `python3 scripts/gen_catalog.py`.
 
 KEV is derived from `data/cisa-kev.txt` (CISA Known Exploited Vulnerabilities), refreshed by the cisa-kev-sync workflow; `?` means the catalog has not been synced yet.
 
@@ -12,7 +12,9 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 
 | Target | Category | Group | Class | CVEs | KEV | Severity | Fidelity | Verified | Detection | Updated |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `aerospike-5.0.0.11-cve-2020-13151` | databases | — | vuln | CVE-2020-13151 | no | critical | real | 2026-12-25 | custom-only | 2026-12-25 |
 | `apache-cassandra-4.0.1-cve-2021-44521` | databases | — | vuln | CVE-2021-44521 | no | critical | real | 2026-12-25 | scanner | 2026-12-25 |
+| `apache-cassandra-unauthenticated-access` | databases | — | misconfig, exposure | VS-MISCONF-CASSANDRA-UNAUTH | no | critical | real | 2026-12-25 | custom-only | 2026-12-25 |
 | `apache-couchdb-1.6.1-cve-2017-12636` | databases | — | vuln | CVE-2017-12636 | no | high | real | 2026-12-24 | custom-only | 2026-12-25 |
 | `apache-couchdb-2.1.0-cve-2017-12635` | databases | — | vuln | CVE-2017-12635 | no | critical | real | 2026-12-23 | scanner | 2026-12-24 |
 | `apache-couchdb-3.0.0-cve-2020-1955` | databases | — | vuln | CVE-2020-1955 | no | critical | real | 2026-12-23 | scanner | 2026-11-17 |
@@ -42,13 +44,17 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `mongodb-8.2.2-cve-2025-14847` | databases | — | vuln | CVE-2025-14847 | **yes** | high | real | 2026-12-24 | scanner | 2026-12-09 |
 | `mongodb-unauthenticated-access` | databases | — | misconfig, exposure | VS-MISCONF-MONGODB-UNAUTH | no | high | real | 2026-12-24 | scanner | 2026-12-25 |
 | `mysql-5.5.23-cve-2012-2122` | databases | — | vuln | CVE-2012-2122 | no | medium | real | 2026-12-25 | scanner | 2026-12-25 |
+| `mysql-empty-root-password` | databases | — | misconfig, exposure | VS-MISCONF-MYSQL-EMPTY-ROOT-PASSWORD | no | high | real | 2026-12-25 | scanner | 2026-12-25 |
 | `neo4j-3.4.18-shell-cve-2021-34371` | databases | — | vuln | CVE-2021-34371 | no | critical | real | 2026-12-25 | custom-only | 2026-12-25 |
 | `opentsdb-2.4.0-cve-2020-35476` | databases | — | vuln | CVE-2020-35476 | no | critical | real | 2026-12-23 | custom-only | 2026-12-24 |
 | `opentsdb-2.4.1-cve-2023-25826` | databases | — | vuln | CVE-2023-25826 | no | critical | real | 2026-12-24 | scanner | 2026-12-25 |
+| `orientdb-2.2.22-cve-2017-11467` | databases | — | vuln | CVE-2017-11467 | no | critical | real | 2026-12-25 | custom-only | 2026-12-25 |
+| `postgresql-unauthenticated-access` | databases | — | misconfig, exposure | VS-MISCONF-POSTGRESQL-UNAUTH | no | critical | real | 2026-12-25 | scanner | 2026-12-25 |
 | `qdrant-1.7.4-cve-2024-2221` | databases | — | vuln | CVE-2024-2221, GHSA-hm95-xqg2-4w57 | no | critical | real | 2026-12-24 | unset | 2026-12-24 |
 | `qdrant-1.8.4-cve-2024-3829` | databases | — | vuln | CVE-2024-3829, GHSA-7m75-x27w-r52r | no | critical | real | 2026-12-24 | unset | 2026-12-24 |
 | `redis-debian-cve-2022-0543` | databases | — | vuln | CVE-2022-0543 | **yes** | critical | real | 2026-12-23 | scanner | 2026-11-21 |
 | `redis-unauthenticated-access` | databases | — | misconfig, exposure | VS-MISCONF-REDIS-UNAUTH | no | high | real | 2026-12-24 | scanner | 2026-12-25 |
+| `trino-unauthenticated-access` | databases | — | misconfig, exposure | VS-MISCONF-TRINO-UNAUTH | no | high | real | 2026-12-25 | custom-only | 2026-12-25 |
 | `apache-activemq-5.12.1-cve-2015-5254` | network-services | — | vuln | CVE-2015-5254 | no | critical | real | 2026-12-24 | custom-only | 2026-12-25 |
 | `apache-activemq-5.17.5-cve-2023-46604` | network-services | — | vuln | CVE-2023-46604 | **yes** | critical | real | 2026-12-23 | scanner | 2026-11-21 |
 | `apache-jmeter-3.3-rmi-cve-2018-1297` | network-services | — | vuln | CVE-2018-1297 | no | critical | real | 2026-12-25 | custom-only | 2026-12-25 |
@@ -72,7 +78,9 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `libssh-0.8.3-cve-2018-10933` | network-services | — | vuln | CVE-2018-10933 | no | critical | real | 2026-12-23 | scanner | 2026-12-24 |
 | `log4j-2.8.1-tcpsocketserver-cve-2017-5645` | network-services | — | vuln | CVE-2017-5645 | no | critical | real | 2026-12-24 | custom-only | 2026-12-25 |
 | `mosquitto-unauthenticated-access` | network-services | — | misconfig, exposure | VS-MISCONF-MOSQUITTO-UNAUTH | no | high | real | 2026-12-25 | scanner | 2026-12-25 |
+| `net-snmp-default-community` | network-services | — | misconfig, default-login | VS-MISCONF-SNMP-DEFAULT-COMMUNITY | no | high | real | 2026-12-25 | scanner | 2026-12-25 |
 | `omi-1.6.8-0-cve-2021-38647` | network-services | — | vuln | CVE-2021-38647 | **yes** | critical | real | 2026-12-10 | unset | 2026-12-10 |
+| `openldap-anonymous-bind` | network-services | — | misconfig | VS-MISCONF-OPENLDAP-ANON-BIND | no | medium | real | 2026-12-25 | scanner | 2026-12-25 |
 | `opensmtpd-6.6.1p1-cve-2020-7247` | network-services | — | vuln | CVE-2020-7247 | **yes** | critical | real | 2026-12-23 | unset | 2026-12-24 |
 | `openssh-7.7p1-cve-2018-15473` | network-services | — | vuln | CVE-2018-15473 | no | medium | real | 2026-12-23 | custom-only | 2026-11-21 |
 | `proftpd-1.3.5-cve-2015-3306` | network-services | — | vuln | CVE-2015-3306 | **yes** | critical | real | 2026-12-23 | scanner | 2026-11-21 |
@@ -80,6 +88,7 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `rsync-unauthenticated-module-access` | network-services | — | misconfig | VS-MISCONF-RSYNC-ANON-MODULE | no | high | real | 2026-12-24 | custom-only | 2026-12-25 |
 | `salt-2019.2.3-cve-2020-11651` | network-services | — | vuln | CVE-2020-11651, CVE-2020-11652 | **yes** | critical | real | 2026-12-23 | scanner | 2026-12-22 |
 | `samba-4.6.3-cve-2017-7494` | network-services | — | vuln | CVE-2017-7494 | **yes** | critical | real | 2026-12-23 | unset | 2026-11-21 |
+| `samba-anonymous-share-access` | network-services | — | misconfig | VS-MISCONF-SAMBA-GUEST-SHARE | no | high | real | 2026-12-25 | scanner | 2026-12-25 |
 | `openssh-10.3p1-alpine-3.24-cve-2026-123158` | network-services | `sshole` · alpine-3-24 ★ | vuln | CVE-2026-123158 | **yes** | high | real | 2026-12-23 | scanner | 2026-11-06 |
 | `openssh-9.0p1-alpine-3.16-cve-2026-123158` | network-services | `sshole` · alpine-3-16 | vuln | CVE-2026-123158 | **yes** | high | real | 2026-12-23 | scanner | 2026-11-06 |
 | `openssh-9.1p1-alpine-3.17-cve-2026-123158` | network-services | `sshole` · alpine-3-17 | vuln | CVE-2026-123158 | **yes** | high | real | 2026-12-23 | scanner | 2026-11-06 |
@@ -92,9 +101,12 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `sudo-1.9.16p2-cve-2025-32463` | network-services | — | vuln | CVE-2025-32463 | **yes** | critical | real | 2026-12-24 | unset | 2026-12-11 |
 | `sudo-1.9.5p1-cve-2021-3156` | network-services | — | vuln | CVE-2021-3156 | **yes** | high | real | 2026-12-24 | unset | 2026-12-11 |
 | `unrealircd-6.2.7-cve-2026-114713` | network-services | — | vuln | CVE-2026-114713 | **yes** | high | real | 2026-12-23 | scanner | 2026-12-22 |
+| `vnc-unauthenticated-access` | network-services | — | misconfig, exposure | VS-MISCONF-VNC-NO-AUTH | no | critical | real | 2026-12-25 | scanner | 2026-12-25 |
 | `vsftpd-2.3.4-cve-2011-2523` | network-services | — | vuln | CVE-2011-2523 | no | critical | real | 2026-12-23 | scanner | 2026-12-22 |
+| `vsftpd-anonymous-access` | network-services | — | misconfig | VS-MISCONF-VSFTPD-ANON-LOGIN | no | medium | real | 2026-12-25 | scanner | 2026-12-25 |
 | `zookeeper-unauthenticated-access` | network-services | — | misconfig, exposure | VS-MISCONF-ZOOKEEPER-UNAUTH | no | high | real | 2026-12-25 | scanner | 2026-12-25 |
 | `activemq-5.11.1-fileserver-cve-2016-3088` | web-apps | — | vuln | CVE-2016-3088 | **yes** | critical | real | 2026-12-23 | scanner | 2026-11-21 |
+| `adminer-4.6.2-cve-2021-43008` | web-apps | — | vuln | CVE-2021-43008 | no | high | real | 2026-12-25 | custom-only | 2026-12-25 |
 | `adminer-4.7.8-cve-2021-21311` | web-apps | — | vuln | CVE-2021-21311 | **yes** | high | real | 2026-12-23 | unset | 2026-12-24 |
 | `adobe-coldfusion-2021.0.12-cve-2024-20767` | web-apps | — | vuln | CVE-2024-20767 | **yes** | high | real | 2026-12-23 | unset | 2026-12-24 |
 | `adobe-coldfusion-2021.0.5-cve-2023-26360` | web-apps | — | vuln | CVE-2023-26360 | **yes** | critical | real | 2026-12-23 | scanner | 2026-12-24 |
@@ -102,6 +114,7 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `adobe-coldfusion-2021.0.8-cve-2023-38205` | web-apps | — | vuln | CVE-2023-38205 | **yes** | high | real | 2026-12-23 | scanner | 2026-12-24 |
 | `aim-3.0.7-cve-2021-43775` | web-apps | — | vuln | CVE-2021-43775, GHSA-8phj-f9w2-cjcc | no | high | real | 2026-12-24 | unset | 2026-12-24 |
 | `aiohttp-3.9.1-cve-2024-23334` | web-apps | — | vuln | CVE-2024-23334, GHSA-5h86-8mv2-jq9f | no | high | real | 2026-12-23 | scanner | 2026-12-22 |
+| `alibaba-druid-monitor-exposure` | web-apps | — | misconfig, exposure | VS-MISCONF-ALIBABA-DRUID-MONITOR | no | high | real | 2026-12-25 | scanner | 2026-12-25 |
 | `apache-activemq-5.17.3-jolokia-cve-2022-41678` | web-apps | — | vuln | CVE-2022-41678 | no | high | real | 2026-12-23 | custom-only | 2026-12-24 |
 | `apache-activemq-6.1.1-cve-2024-32114` | web-apps | — | vuln, misconfig | CVE-2024-32114 | no | high | real | 2026-12-23 | custom-only | 2026-12-24 |
 | `apache-activemq-6.2.2-jolokia-cve-2026-34197` | web-apps | — | vuln | CVE-2026-34197 | **yes** | high | real | 2026-12-23 | scanner | 2026-11-21 |
@@ -121,6 +134,7 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `apache-dubbo-2.7.3-cve-2019-17564` | web-apps | — | vuln | CVE-2019-17564 | no | critical | real | 2026-12-23 | scanner | 2026-12-22 |
 | `apache-flink-1.11.2-cve-2020-17518` | web-apps | — | vuln | CVE-2020-17518 | no | high | real | 2026-12-23 | scanner | 2026-12-22 |
 | `apache-flink-1.11.2-cve-2020-17519` | web-apps | — | vuln | CVE-2020-17519 | **yes** | critical | real | 2026-12-23 | scanner | 2026-11-20 |
+| `apache-flink-unauthenticated-jar-upload` | web-apps | — | misconfig | VS-MISCONF-FLINK-JAR-UPLOAD-UNAUTH | no | critical | real | 2026-12-25 | scanner | 2026-12-25 |
 | `apache-hadoop-yarn-unauthenticated-access` | web-apps | — | misconfig | VS-MISCONF-HADOOP-YARN-UNAUTH | no | critical | real | 2026-12-24 | scanner | 2026-12-25 |
 | `apache-hertzbeat-1.5.0-cve-2024-42323` | web-apps | — | vuln | CVE-2024-42323 | no | high | real | 2026-12-24 | custom-only | 2026-12-25 |
 | `apache-kylin-3.0.1-cve-2020-1956` | web-apps | — | vuln | CVE-2020-1956 | **yes** | high | real | 2026-12-22 | scanner | 2026-12-24 |
@@ -164,10 +178,12 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `cacti-1.3.0-dev-cve-2024-29895` | web-apps | — | vuln | CVE-2024-29895 | no | critical | real | 2026-12-24 | unset | 2026-12-24 |
 | `calibre-7.15.0-content-server-cve-2024-6782` | web-apps | — | vuln | CVE-2024-6782, CVE-2024-6781 | no | critical | real | 2026-12-24 | scanner | 2026-12-24 |
 | `casdoor-1.13.0-cve-2022-24124` | web-apps | — | vuln | CVE-2022-24124 | no | high | real | 2026-12-24 | scanner | 2026-12-24 |
+| `chamilo-1.11.18-cve-2023-34960` | web-apps | — | vuln | CVE-2023-34960 | no | critical | real | 2026-12-25 | scanner | 2026-12-25 |
 | `changedetection-0.45.20-cve-2024-32651` | web-apps | — | vuln | CVE-2024-32651, GHSA-4r7v-whpg-8rx3 | no | critical | real | 2026-12-24 | scanner | 2026-12-24 |
 | `chuanhuchatgpt-20240305-cve-2024-3234` | web-apps | — | vuln | CVE-2024-3234, GHSA-8q7w-vr6v-q7r2 | no | critical | real | 2026-12-24 | scanner | 2026-12-24 |
 | `cmsms-2.2.9.1-cve-2019-9053` | web-apps | — | vuln | CVE-2019-9053 | no | high | real | 2026-12-23 | scanner | 2026-12-24 |
 | `cockpit-0.11.1-cve-2020-35846` | web-apps | — | vuln | CVE-2020-35846, CVE-2020-35847 | no | critical | real | 2026-12-23 | scanner | 2026-12-24 |
+| `code-server-unauthenticated-access` | web-apps | — | misconfig | VS-MISCONF-CODE-SERVER-NOAUTH | no | critical | real | 2026-12-25 | custom-only | 2026-12-25 |
 | `confluence-7.4.9-cve-2021-26085` | web-apps | — | vuln | CVE-2021-26085 | **yes** | medium | real | 2026-12-23 | scanner | 2026-12-24 |
 | `consul-script-checks-rce` | web-apps | — | misconfig | VS-MISCONF-CONSUL-SCRIPT-CHECKS-RCE | no | critical | real | 2026-12-25 | custom-only | 2026-12-25 |
 | `craftcms-3.7.31-cve-2024-37843` | web-apps | — | vuln | CVE-2024-37843, GHSA-hq4f-mv3q-8wcv | no | critical | real | 2026-12-24 | scanner | 2026-12-24 |
@@ -189,6 +205,7 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `docker-registry-unauthenticated-access` | web-apps | — | misconfig, exposure | VS-MISCONF-DOCKER-REGISTRY-UNAUTH | no | high | real | 2026-12-24 | scanner | 2026-12-25 |
 | `dolibarr-17.0.0-cve-2023-30253` | web-apps | — | vuln | CVE-2023-30253 | no | high | real | 2026-12-24 | unset | 2026-12-24 |
 | `dolibarr-9.0.1-cve-2024-5315` | web-apps | — | vuln | CVE-2024-5315 | no | critical | real | 2026-12-24 | scanner | 2026-12-24 |
+| `dompdf-1.2.0-cve-2022-28368` | web-apps | — | vuln | CVE-2022-28368 | no | critical | real | 2026-12-25 | custom-only | 2026-12-25 |
 | `dotcms-22.02-cve-2022-26352` | web-apps | — | vuln | CVE-2022-26352 | **yes** | critical | real | 2026-12-24 | scanner | 2026-12-10 |
 | `drupal-11.3.21-cve-2026-132165` | web-apps | — | vuln | CVE-2026-132165 | **yes** | critical | real | 2026-12-24 | custom-only | 2026-12-10 |
 | `drupal-11.3.22-cve-2026-136716` | web-apps | — | vuln | CVE-2026-136716 | **yes** | critical | real | 2026-12-24 | scanner | 2026-12-10 |
@@ -207,6 +224,7 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `elfinder-2.1.58-cve-2021-32682` | web-apps | — | vuln | CVE-2021-32682, GHSA-wph3-44rj-92pr | no | critical | real | 2026-12-24 | custom-only | 2026-12-25 |
 | `exiftool-12.23-cve-2021-22204` | web-apps | — | vuln | CVE-2021-22204 | **yes** | medium | real | 2026-12-23 | custom-only | 2026-11-21 |
 | `exposed-git-repository` | web-apps | — | exposure | VS-EXPOSED-GIT | no | high | real | 2026-12-23 | scanner | 2026-11-21 |
+| `express-fileupload-1.1.7-cve-2020-7699` | web-apps | — | vuln | CVE-2020-7699, GHSA-9wcg-jrwf-8gg7 | no | critical | real | 2026-12-25 | custom-only | 2026-12-25 |
 | `fastjson-1.2.24-cve-2017-18349` | web-apps | — | vuln | CVE-2017-18349 | no | critical | real | 2026-12-25 | scanner | 2026-12-25 |
 | `fastjson-1.2.47-cve-2025-70974` | web-apps | — | vuln | CVE-2025-70974, GHSA-jm7w-5684-pvh8, CNVD-2019-22238 | no | critical | real | 2026-12-25 | scanner | 2026-12-25 |
 | `flask-werkzeug-debugger` | web-apps | — | misconfig | VS-MISCONF-FLASK-DEBUG | no | high | real | 2026-12-23 | scanner | 2026-11-21 |
@@ -285,6 +303,7 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `jimureport-1.6.0-cve-2023-4450` | web-apps | — | vuln | CVE-2023-4450, GHSA-j8h5-8rrr-m6j9 | no | critical | real | 2026-12-25 | custom-only | 2026-12-25 |
 | `jinja2-3.1.5-cve-2025-27516` | web-apps | — | vuln | CVE-2025-27516, GHSA-cpwx-vrp4-4pq7 | no | medium | real | 2026-12-25 | custom-only | 2026-12-25 |
 | `jira-8.13.5-cve-2021-26086` | web-apps | — | vuln | CVE-2021-26086 | **yes** | medium | real | 2026-12-23 | unset | 2026-12-24 |
+| `jolokia-1.4.0-cve-2018-1000130` | web-apps | — | vuln | CVE-2018-1000130 | no | high | real | 2026-12-25 | scanner | 2026-12-25 |
 | `joomla-3.4.5-cve-2015-8562` | web-apps | — | vuln | CVE-2015-8562 | no | critical | real | 2026-12-24 | custom-only | 2026-12-25 |
 | `joomla-3.7.0-cve-2017-8917` | web-apps | — | vuln | CVE-2017-8917 | no | critical | real | 2026-12-23 | scanner | 2026-12-22 |
 | `joomla-4.2.7-cve-2023-23752` | web-apps | — | vuln | CVE-2023-23752 | **yes** | medium | real | 2026-12-23 | scanner | 2026-11-21 |
@@ -296,6 +315,7 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `keycloak-12.0.1-cve-2020-10770` | web-apps | — | vuln | CVE-2020-10770 | no | medium | real | 2026-12-24 | scanner | 2026-12-24 |
 | `kibana-6.4.2-cve-2018-17246` | web-apps | — | vuln | CVE-2018-17246 | no | critical | real | 2026-12-23 | custom-only | 2026-12-24 |
 | `kibana-6.5.4-cve-2019-7609` | web-apps | — | vuln | CVE-2019-7609 | **yes** | critical | real | 2026-12-23 | unset | 2026-12-24 |
+| `kibana-unauthenticated-access` | web-apps | — | misconfig, exposure | VS-MISCONF-KIBANA-UNAUTH | no | high | real | 2026-12-25 | custom-only | 2026-12-25 |
 | `kong-2.0.3-cve-2020-11710` | web-apps | — | misconfig, exposure | CVE-2020-11710 | no | critical | real | 2026-12-25 | scanner | 2026-12-25 |
 | `label-studio-1.9.2-cve-2023-47117` | web-apps | — | vuln | CVE-2023-47117, GHSA-6hjj-gq77-j4qw | no | high | real | 2026-12-24 | scanner | 2026-12-24 |
 | `langflow-1.10.0-cve-2026-9198` | web-apps | — | vuln | CVE-2026-9198, GHSA-5wm9-vgmg-cjv6 | **yes** | critical | real | 2026-12-24 | scanner | 2026-12-09 |
@@ -324,6 +344,7 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `magento-2.4.8-p5-cve-2026-48356` | web-apps | — | vuln | CVE-2026-48356 | **yes** | critical | real | 2026-12-25 | unset | 2026-12-11 |
 | `magento-2.4.8-p5-cve-2026-71362` | web-apps | — | vuln | CVE-2026-71362 | **yes** | critical | real | 2026-12-23 | scanner | 2026-12-22 |
 | `magento-2.4.8-p5-cve-2026-75650` | web-apps | — | vuln | CVE-2026-75650 | **yes** | critical | real | 2026-12-23 | scanner | 2026-12-22 |
+| `mantisbt-2.3.0-cve-2017-7615` | web-apps | — | vuln | CVE-2017-7615 | no | high | real | 2026-12-25 | scanner | 2026-12-25 |
 | `marimo-0.20.4-cve-2026-39987` | web-apps | — | vuln | CVE-2026-39987, GHSA-2679-6mx9-h9xc | **yes** | critical | real | 2026-12-24 | scanner | 2026-12-10 |
 | `metabase-0.40.4-cve-2021-41277` | web-apps | — | vuln | CVE-2021-41277 | **yes** | critical | real | 2026-12-23 | scanner | 2026-11-21 |
 | `metabase-0.46.6-cve-2023-38646` | web-apps | — | vuln | CVE-2023-38646 | no | critical | real | 2026-12-23 | scanner | 2026-12-22 |
@@ -340,13 +361,17 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `mlflow-2.9.1-cve-2023-6909` | web-apps | — | vuln | CVE-2023-6909, GHSA-5r3q-93q3-f978 | no | high | real | 2026-12-24 | unset | 2026-12-24 |
 | `mlflow-2.9.2-cve-2023-6977` | web-apps | — | vuln | CVE-2023-6977, CVE-2024-3573, GHSA-qg8p-32gr-gh6x, GHSA-hq88-wg7q-gp4g | no | critical | real | 2026-12-24 | scanner | 2026-12-24 |
 | `mlflow-3.14.0-cve-2026-64849` | web-apps | — | vuln | CVE-2026-64849 | **yes** | critical | real | 2026-12-25 | unset | 2026-12-24 |
+| `modx-revolution-2.6.4-cve-2018-1000207` | web-apps | — | vuln | CVE-2018-1000207 | no | high | real | 2026-12-25 | custom-only | 2026-12-25 |
 | `monailabel-0.8.5-cve-2026-133968` | web-apps | — | vuln | CVE-2026-133968, GHSA-qc22-rmgc-vg94 | **yes** | critical | real | 2026-12-24 | scanner | 2026-12-25 |
 | `mongo-express-0.53.0-cve-2019-10758` | web-apps | — | vuln | CVE-2019-10758 | **yes** | critical | real | 2026-12-23 | scanner | 2026-11-21 |
+| `mongo-express-default-login` | web-apps | — | misconfig, default-login | VS-MISCONF-MONGO-EXPRESS-DEFAULT-LOGIN | no | high | real | 2026-12-25 | custom-only | 2026-12-25 |
+| `monitorr-1.7.6m-cve-2020-28871` | web-apps | — | vuln | CVE-2020-28871 | no | critical | real | 2026-12-25 | scanner | 2026-12-25 |
 | `n8n-1.120.3-cve-2025-68613` | web-apps | — | vuln | CVE-2025-68613 | **yes** | critical | real | 2026-12-24 | scanner | 2026-11-21 |
 | `n8n-1.120.4-cve-2026-21858` | web-apps | — | vuln | CVE-2026-21858 | no | critical | real | 2026-12-24 | scanner | 2026-12-25 |
 | `nacos-1.4.0-cve-2021-29441` | web-apps | — | vuln | CVE-2021-29441 | no | critical | real | 2026-12-23 | scanner | 2026-12-22 |
 | `nacos-1.4.0-cve-2021-29442` | web-apps | — | vuln | CVE-2021-29442 | no | high | real | 2026-12-23 | scanner | 2026-12-22 |
 | `nacos-2.2.0-default-token-secret-auth-bypass` | web-apps | — | vuln | VS-VULN-NACOS-DEFAULT-TOKEN-SECRET | no | critical | real | 2026-12-25 | custom-only | 2026-12-25 |
+| `nacos-default-login` | web-apps | — | misconfig, default-login | VS-MISCONF-NACOS-DEFAULT-LOGIN | no | critical | real | 2026-12-25 | scanner | 2026-12-25 |
 | `navidrome-0.52.5-cve-2024-47062` | web-apps | — | vuln | CVE-2024-47062, GHSA-58vj-cv5w-v4v6 | no | critical | real | 2026-12-24 | scanner | 2026-12-24 |
 | `nextchat-2.11.2-cve-2023-49785` | web-apps | — | vuln | CVE-2023-49785, GHSA-qf3q-9f3h-cjp9 | no | critical | real | 2026-12-24 | scanner | 2026-12-24 |
 | `nextcloud-collabora-code-cve-2026-110447` | web-apps | — | vuln | CVE-2026-110447 | **yes** | critical | real | 2026-12-23 | scanner | 2026-11-21 |
@@ -357,9 +382,11 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `nexus3-3.21.1-cve-2020-10199` | web-apps | — | vuln | CVE-2020-10199 | **yes** | high | real | 2026-12-23 | scanner | 2026-11-20 |
 | `nexus3-3.21.1-cve-2020-10204` | web-apps | — | vuln | CVE-2020-10204 | no | high | real | 2026-12-24 | scanner | 2026-12-24 |
 | `nexus3-3.68.0-cve-2024-4956` | web-apps | — | vuln | CVE-2024-4956 | no | high | real | 2026-12-23 | scanner | 2026-12-22 |
+| `nexus3-default-login` | web-apps | — | misconfig, default-login | VS-MISCONF-NEXUS3-DEFAULT-LOGIN | no | critical | real | 2026-12-25 | scanner | 2026-12-25 |
 | `nginx-ui-2.3.2-cve-2026-27944` | web-apps | — | vuln | CVE-2026-27944, GHSA-g9w5-qffc-6762 | no | critical | real | 2026-12-24 | scanner | 2026-12-25 |
 | `nocodb-0.109.5-cve-2023-35843` | web-apps | — | vuln | CVE-2023-35843 | no | high | real | 2026-12-24 | scanner | 2026-12-24 |
 | `node-postgres-7.1.0-cve-2017-16082` | web-apps | — | vuln | CVE-2017-16082, GHSA-wc9v-mj63-m9g5 | no | critical | real | 2026-12-24 | custom-only | 2026-12-25 |
+| `node-red-unauthenticated-access` | web-apps | — | misconfig | VS-MISCONF-NODE-RED-NOAUTH | no | critical | real | 2026-12-25 | scanner | 2026-12-25 |
 | `node-serialize-0.0.4-cve-2017-5941` | web-apps | — | vuln | CVE-2017-5941, GHSA-q4v7-4rhw-9hqm | no | critical | real | 2026-12-25 | custom-only | 2026-12-25 |
 | `nodejs-cve-2026-111497-express-version-upgrade-patch` | web-apps | `node2shell` · version-upgrade ★ | vuln | CVE-2026-111497 | **yes** | critical | real | 2026-12-23 | scanner | 2026-11-21 |
 | `nodejs-cve-2026-111497-express-workaround-patch` | web-apps | `node2shell` · workaround | vuln | CVE-2026-111497 | **yes** | critical | real | 2026-12-23 | scanner | 2026-11-21 |
@@ -367,6 +394,7 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `nodejs-inspector-exposure` | web-apps | — | exposure, misconfig | VS-MISCONF-NODE-INSPECT | no | high | real | 2026-12-23 | custom-only | 2026-11-17 |
 | `nonecms-1.3.0-cve-2018-20062` | web-apps | — | vuln | CVE-2018-20062 | **yes** | critical | real | 2026-12-24 | custom-only | 2026-12-24 |
 | `octobercms-1.0.471-cve-2021-32648` | web-apps | — | vuln | CVE-2021-32648 | **yes** | critical | real | 2026-12-10 | scanner | 2026-12-10 |
+| `odoo-database-manager-exposure` | web-apps | — | misconfig, exposure | VS-MISCONF-ODOO-DATABASE-MANAGER-EXPOSURE | no | critical | real | 2026-12-25 | scanner | 2026-12-25 |
 | `ollama-0.1.33-cve-2024-37032` | web-apps | — | vuln | CVE-2024-37032, GHSA-8hqg-whrw-pv92 | no | high | real | 2026-12-24 | unset | 2026-12-24 |
 | `onedev-11.0.8-cve-2024-45309` | web-apps | — | vuln | CVE-2024-45309, GHSA-7wg5-6864-v489 | no | high | real | 2026-12-24 | scanner | 2026-12-24 |
 | `onlyoffice-documentserver-5.6.2-cve-2021-3199` | web-apps | — | vuln | CVE-2021-3199 | **yes** | critical | real | 2026-12-10 | scanner | 2026-12-10 |
@@ -392,20 +420,24 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `php-8.2-cve-2026-109618-multipart-rce-upgrade-patch` | web-apps | `php2shell` · version-upgrade ★ | vuln | CVE-2026-109618, CVE-2026-109619 | **yes** | critical | real | 2026-12-23 | scanner | 2026-11-21 |
 | `php-8.2-cve-2026-109618-multipart-rce-expose-php-off` | web-apps | `php2shell` · expose-php-off | vuln | CVE-2026-109618, CVE-2026-109619 | **yes** | critical | real | 2026-12-23 | scanner | 2026-11-21 |
 | `php-8.2-cve-2026-109618-multipart-rce-workaround-patch` | web-apps | `php2shell` · workaround | vuln | CVE-2026-109618, CVE-2026-109619 | **yes** | critical | real | 2026-12-23 | scanner | 2026-11-21 |
+| `phpinfo-page-exposure` | web-apps | — | misconfig, exposure | VS-MISCONF-PHPINFO-PAGE | no | medium | real | 2026-12-25 | scanner | 2026-12-25 |
 | `phpmailer-5.2.17-cve-2016-10033` | web-apps | — | vuln | CVE-2016-10033 | **yes** | critical | real | 2026-12-24 | unset | 2026-12-10 |
 | `phpmailer-5.2.21-cve-2017-5223` | web-apps | — | vuln | CVE-2017-5223 | no | medium | real | 2026-12-24 | custom-only | 2026-12-25 |
 | `phpmyadmin-2.11.9.4-cve-2009-1151` | web-apps | — | vuln | CVE-2009-1151 | **yes** | critical | real | 2026-12-24 | unset | 2026-12-10 |
 | `phpmyadmin-4.4.15.6-cve-2016-5734` | web-apps | — | vuln | CVE-2016-5734 | no | critical | real | 2026-12-24 | scanner | 2026-12-24 |
 | `phpmyadmin-4.8.1-cve-2018-12613` | web-apps | — | vuln | CVE-2018-12613 | no | high | real | 2026-12-23 | custom-only | 2026-12-24 |
+| `phpmyadmin-unauthenticated-access` | web-apps | — | misconfig, exposure | VS-MISCONF-PHPMYADMIN-UNAUTH | no | critical | real | 2026-12-25 | custom-only | 2026-12-25 |
 | `phpunit-5.6.2-cve-2017-9841` | web-apps | — | vuln | CVE-2017-9841 | **yes** | critical | real | 2026-12-23 | scanner | 2026-11-21 |
 | `pihole-4.3.2-cve-2020-8816` | web-apps | — | vuln | CVE-2020-8816 | **yes** | high | real | 2026-12-24 | scanner | 2026-12-24 |
 | `playsms-1.4.2-cve-2020-8644` | web-apps | — | vuln | CVE-2020-8644 | **yes** | critical | real | 2026-12-24 | unset | 2026-12-24 |
 | `plex-media-server-1.43.3.10828-cve-2026-96652` | web-apps | — | vuln | CVE-2026-96652, CVE-2026-96654, CVE-2026-96656, GHSA-5p7w-r379-3c2m | **yes** | high | real | 2026-12-24 | scanner | 2026-12-25 |
+| `portainer-uninitialized-admin-setup` | web-apps | — | misconfig | VS-MISCONF-PORTAINER-ADMIN-INIT | no | critical | real | 2026-12-25 | scanner | 2026-12-25 |
 | `postgresql-jdbc-42.3.1-cve-2022-21724` | web-apps | — | vuln | CVE-2022-21724, GHSA-v7wg-cpwc-24m4 | no | high | real | 2026-12-25 | custom-only | 2026-12-25 |
 | `primefaces-5.3-cve-2017-1000486` | web-apps | — | vuln | CVE-2017-1000486 | **yes** | critical | real | 2026-12-24 | unset | 2026-12-11 |
 | `projectsend-r1605-cve-2024-11680` | web-apps | — | vuln | CVE-2024-11680 | **yes** | critical | real | 2026-12-24 | scanner | 2026-12-10 |
 | `prometheus-unauthenticated-access` | web-apps | — | misconfig, exposure | VS-MISCONF-PROMETHEUS-UNAUTH | no | high | real | 2026-12-25 | scanner | 2026-12-25 |
 | `pug-3.0.0-cve-2021-21353` | web-apps | — | vuln | CVE-2021-21353, GHSA-p493-635q-r6gr | no | critical | real | 2026-12-25 | custom-only | 2026-12-25 |
+| `pyjwt-2.3.0-cve-2022-29217` | web-apps | — | vuln | CVE-2022-29217, GHSA-ffqj-6fqr-9h24 | no | high | real | 2026-12-25 | custom-only | 2026-12-25 |
 | `pyload-0.5.0b3.dev30-cve-2023-0297` | web-apps | — | vuln | CVE-2023-0297 | no | critical | real | 2026-12-23 | scanner | 2026-12-24 |
 | `pyload-0.5.0b3.dev76-cve-2024-21644` | web-apps | — | vuln | CVE-2024-21644 | no | high | real | 2026-12-24 | scanner | 2026-12-24 |
 | `pyload-0.5.0b3.dev85-cve-2024-39205` | web-apps | — | vuln | CVE-2024-39205 | no | critical | real | 2026-12-24 | scanner | 2026-12-24 |
@@ -414,6 +446,7 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `rails-4.0.4-cve-2014-0130` | web-apps | — | vuln | CVE-2014-0130 | **yes** | high | real | 2026-12-24 | custom-only | 2026-12-10 |
 | `rails-4.2.5-cve-2016-0752` | web-apps | — | vuln | CVE-2016-0752 | **yes** | high | real | 2026-12-24 | custom-only | 2026-12-10 |
 | `rails-5.2.2-cve-2019-5418` | web-apps | — | vuln | CVE-2019-5418 | **yes** | high | real | 2026-12-23 | scanner | 2026-11-21 |
+| `rails-5.2.2-cve-2019-5420` | web-apps | — | vuln | CVE-2019-5420 | no | critical | real | 2026-12-25 | custom-only | 2026-12-25 |
 | `ray-2.51.1-cve-2025-62593` | web-apps | — | vuln | CVE-2025-62593, GHSA-q279-jhrf-cc6v | **yes** | critical | real | 2026-12-24 | unset | 2026-12-24 |
 | `ray-2.6.3-cve-2023-6019` | web-apps | — | vuln | CVE-2023-6019, GHSA-h3xg-wv58-5p43 | no | critical | real | 2026-12-24 | scanner | 2026-12-25 |
 | `rconfig-3.9.4-cve-2020-10221` | web-apps | — | vuln | CVE-2020-10221 | **yes** | high | real | 2026-12-23 | custom-only | 2026-12-24 |
@@ -435,11 +468,13 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `ruby-3.3.13-rails-cve-2026-132825` | web-apps | `ruby2shell` · ruby-3-3 | vuln | CVE-2026-132825 | no | critical | real | 2026-12-23 | unset | 2026-11-19 |
 | `ruby-3.4.12-rails-cve-2026-132825` | web-apps | `ruby2shell` · ruby-3-4 | vuln | CVE-2026-132825 | no | critical | real | 2026-12-23 | unset | 2026-11-19 |
 | `rudder-server-1.2.5-cve-2023-30625` | web-apps | — | vuln | CVE-2023-30625, GHSA-3jmm-f6jj-rcc3 | no | critical | real | 2026-12-24 | scanner | 2026-12-24 |
+| `rundeck-default-login` | web-apps | — | misconfig, default-login | VS-MISCONF-RUNDECK-DEFAULT-LOGIN | no | critical | real | 2026-12-25 | scanner | 2026-12-25 |
 | `salt-3002-api-cve-2020-16846` | web-apps | — | vuln | CVE-2020-16846, CVE-2020-25592 | **yes** | critical | real | 2026-12-23 | scanner | 2026-11-21 |
 | `scadabr-r2-cve-2021-26828` | web-apps | — | vuln | CVE-2021-26828 | **yes** | high | real | 2026-12-24 | custom-only | 2026-12-10 |
 | `scrapyd-unauthenticated-access` | web-apps | — | misconfig | VS-MISCONF-SCRAPYD-NOAUTH | no | critical | real | 2026-12-25 | custom-only | 2026-12-25 |
 | `seam-2.2.0-booking-cve-2010-1871` | web-apps | — | vuln | CVE-2010-1871 | **yes** | high | real | 2026-12-24 | unset | 2026-12-11 |
 | `selenium-grid-unauthenticated-access` | web-apps | — | misconfig | VS-MISCONF-SELENIUM-GRID-NOAUTH | no | critical | real | 2026-12-25 | scanner | 2026-12-25 |
+| `sentinel-dashboard-1.8.2-cve-2021-44139` | web-apps | — | vuln | CVE-2021-44139 | no | high | real | 2026-12-25 | scanner | 2026-12-25 |
 | `showdoc-2.8.6-cve-2025-0520` | web-apps | — | vuln | CVE-2025-0520 | no | critical | real | 2026-12-25 | scanner | 2026-12-25 |
 | `smarty-3.1.38-cve-2021-26120` | web-apps | — | vuln | CVE-2021-26120, GHSA-3rpf-5rqv-689q | no | critical | real | 2026-12-25 | custom-only | 2026-12-25 |
 | `snakeyaml-1.33-cve-2022-1471` | web-apps | — | vuln | CVE-2022-1471, GHSA-mjmj-j48q-9wg2 | no | critical | real | 2026-12-25 | custom-only | 2026-12-25 |
@@ -452,14 +487,17 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `solr-8.8.1-cve-2021-27905` | web-apps | — | vuln | CVE-2021-27905 | no | critical | real | 2026-12-23 | custom-only | 2026-12-24 |
 | `solr-9.6.1-cve-2024-45216` | web-apps | — | vuln | CVE-2024-45216 | no | critical | real | 2026-12-24 | scanner | 2026-12-24 |
 | `sonarqube-8.4.2-cve-2020-27986` | web-apps | — | vuln, misconfig | CVE-2020-27986 | no | high | real | 2026-12-24 | scanner | 2026-12-24 |
+| `sonarqube-default-login` | web-apps | — | misconfig, default-login | VS-MISCONF-SONARQUBE-DEFAULT-LOGIN | no | high | real | 2026-12-25 | scanner | 2026-12-25 |
 | `spreadsheet-parseexcel-0.65-cve-2023-7101` | web-apps | — | vuln | CVE-2023-7101 | **yes** | high | real | 2026-12-23 | custom-only | 2026-11-21 |
 | `spring-boot-actuator-env-exposure` | web-apps | — | exposure | VS-EXPOSED-SPRING-ENV | no | medium | real | 2026-12-23 | scanner | 2026-11-21 |
+| `spring-boot-actuator-heapdump-exposure` | web-apps | — | misconfig, exposure | VS-MISCONF-SPRING-BOOT-ACTUATOR-HEAPDUMP | no | high | real | 2026-12-25 | custom-only | 2026-12-25 |
 | `spring-boot-actuator-logview-0.2.12-cve-2021-21234` | web-apps | — | vuln | CVE-2021-21234, GHSA-p4q6-qxjx-8jgp | no | high | real | 2026-12-25 | scanner | 2026-12-25 |
 | `spring-boot-jolokia-exposure` | web-apps | — | misconfig | VS-EXPOSED-JOLOKIA | no | high | real | 2026-12-23 | scanner | 2026-11-21 |
 | `spring-cloud-config-2.1.1-cve-2019-3799` | web-apps | — | vuln | CVE-2019-3799 | no | medium | real | 2026-12-25 | scanner | 2026-12-25 |
 | `spring-cloud-config-2.2.2-cve-2020-5410` | web-apps | — | vuln | CVE-2020-5410 | **yes** | high | real | 2026-12-24 | scanner | 2026-12-10 |
 | `spring-cloud-function-3.2.2-cve-2022-22963` | web-apps | — | vuln | CVE-2022-22963 | **yes** | critical | real | 2026-12-23 | scanner | 2026-11-21 |
 | `spring-cloud-gateway-3.1.0-cve-2022-22947` | web-apps | — | vuln | CVE-2022-22947 | **yes** | critical | real | 2026-12-23 | scanner | 2026-11-21 |
+| `spring-cloud-netflix-hystrix-dashboard-2.2.9-cve-2021-22053` | web-apps | — | vuln | CVE-2021-22053 | no | high | real | 2026-12-25 | custom-only | 2026-12-25 |
 | `spring-data-commons-2.0.5-cve-2018-1273` | web-apps | — | vuln | CVE-2018-1273 | **yes** | critical | real | 2026-12-23 | unset | 2026-11-21 |
 | `spring-data-mongodb-3.4.0-cve-2022-22980` | web-apps | — | vuln | CVE-2022-22980 | no | critical | real | 2026-12-25 | custom-only | 2026-12-25 |
 | `spring-data-rest-2.6.6-cve-2017-8046` | web-apps | — | vuln | CVE-2017-8046 | no | critical | real | 2026-12-24 | scanner | 2026-12-25 |
@@ -469,6 +507,7 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `spring-framework-6.1.13-cve-2024-38819` | web-apps | — | vuln | CVE-2024-38819 | no | high | real | 2026-12-24 | unset | 2026-12-24 |
 | `spring-framework-6.1.14-cve-2025-41242` | web-apps | — | vuln | CVE-2025-41242 | no | medium | real | 2026-12-24 | scanner | 2026-12-25 |
 | `spring-security-5.6.3-cve-2022-22978` | web-apps | — | vuln | CVE-2022-22978 | no | critical | real | 2026-12-23 | custom-only | 2026-12-22 |
+| `spring-security-6.3.3-cve-2024-38821` | web-apps | — | vuln | CVE-2024-38821 | no | critical | real | 2026-12-25 | custom-only | 2026-12-25 |
 | `spring-security-oauth-2.0.9-cve-2016-4977` | web-apps | — | vuln | CVE-2016-4977 | no | high | real | 2026-12-24 | custom-only | 2026-12-25 |
 | `spring-webflow-2.4.4-cve-2017-4971` | web-apps | — | vuln | CVE-2017-4971 | no | medium | real | 2026-12-24 | custom-only | 2026-12-25 |
 | `sprockets-3.7.1-cve-2018-3760` | web-apps | — | vuln | CVE-2018-3760 | no | high | real | 2026-12-24 | scanner | 2026-12-25 |
@@ -487,6 +526,7 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `struts2-2.3.34-cve-2018-11776` | web-apps | — | vuln | CVE-2018-11776 | **yes** | high | real | 2026-12-23 | scanner | 2026-11-21 |
 | `struts2-2.5.20-cve-2019-0230` | web-apps | — | vuln | CVE-2019-0230 | no | critical | real | 2026-12-24 | custom-only | 2026-12-25 |
 | `struts2-2.5.25-cve-2020-17530` | web-apps | — | vuln | CVE-2020-17530 | **yes** | critical | real | 2026-12-23 | scanner | 2026-11-21 |
+| `struts2-2.5.29-cve-2021-31805` | web-apps | — | vuln | CVE-2021-31805 | no | critical | real | 2026-12-25 | custom-only | 2026-12-25 |
 | `struts2-6.3.0.1-cve-2023-50164` | web-apps | — | vuln | CVE-2023-50164 | no | critical | real | 2026-12-24 | custom-only | 2026-12-25 |
 | `struts2-6.3.0.2-cve-2024-53677` | web-apps | — | vuln | CVE-2024-53677 | no | critical | real | 2026-12-24 | custom-only | 2026-12-25 |
 | `suitecrm-7.14.3-cve-2024-36412` | web-apps | — | vuln | CVE-2024-36412, GHSA-xjx2-38hv-5hh8 | no | critical | real | 2026-12-24 | scanner | 2026-12-24 |
@@ -501,6 +541,7 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `tiki-21.1-cve-2020-15906` | web-apps | — | vuln | CVE-2020-15906 | no | critical | real | 2026-12-22 | scanner | 2026-12-22 |
 | `torchserve-0.8.1-cve-2023-43654` | web-apps | — | vuln | CVE-2023-43654, GHSA-8fxr-qfr9-p34w | no | critical | real | 2026-12-24 | scanner | 2026-12-24 |
 | `traefik-api-insecure-exposure` | web-apps | — | misconfig, exposure | VS-MISCONF-TRAEFIK-API-INSECURE | no | medium | real | 2026-12-25 | scanner | 2026-12-25 |
+| `ttyd-unauthenticated-access` | web-apps | — | misconfig | VS-MISCONF-TTYD-NOAUTH | no | critical | real | 2026-12-25 | custom-only | 2026-12-25 |
 | `twig-3.4.2-cve-2022-39261` | web-apps | — | vuln | CVE-2022-39261, GHSA-52m2-vc4m-jj33 | no | high | real | 2026-12-25 | custom-only | 2026-12-25 |
 | `typo3-13.4.39-cve-2026-125160` | web-apps | — | vuln | CVE-2026-125160 | **yes** | medium | real | 2026-12-24 | custom-only | 2026-12-10 |
 | `vite-6.2.2-cve-2025-30208` | web-apps | — | vuln | CVE-2025-30208, GHSA-x574-m823-4x7w | no | medium | real | 2026-12-23 | scanner | 2026-12-22 |
@@ -518,13 +559,27 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `wordpress-cve-2026-60137-wp-query-sqli` | web-apps | — | vuln | CVE-2026-60137 | **yes** | medium | real | 2026-12-23 | custom-only | 2026-11-21 |
 | `wordpress-cve-2026-63030-batch-rce` | web-apps | — | vuln | CVE-2026-63030 | **yes** | critical | real | 2026-12-23 | scanner | 2026-11-21 |
 | `wordpress-cve-2026-87902-page-template-traversal` | web-apps | — | vuln | CVE-2026-87902 | **yes** | critical | real | 2026-12-23 | scanner | 2026-11-21 |
+| `wordpress-depicter-3.6.1-cve-2025-2011` | web-apps | — | vuln | CVE-2025-2011 | no | high | real | 2026-12-25 | scanner | 2026-12-25 |
 | `wordpress-duplicator-1.3.26-cve-2020-11738` | web-apps | — | vuln | CVE-2020-11738 | **yes** | high | real | 2026-12-23 | scanner | 2026-11-21 |
+| `wordpress-email-subscribers-5.7.14-cve-2024-2876` | web-apps | — | vuln | CVE-2024-2876 | no | critical | real | 2026-12-25 | scanner | 2026-12-25 |
 | `wordpress-essential-addons-elementor-5.7.1-cve-2023-32243` | web-apps | — | vuln | CVE-2023-32243 | no | critical | real | 2026-12-25 | custom-only | 2026-12-25 |
+| `wordpress-forminator-1.24.6-cve-2023-4596` | web-apps | — | vuln | CVE-2023-4596 | no | critical | real | 2026-12-25 | custom-only | 2026-12-25 |
 | `wordpress-givewp-3.14.1-cve-2024-5932` | web-apps | — | vuln | CVE-2024-5932, GHSA-v25r-h42w-j2vq | no | critical | real | 2026-12-24 | scanner | 2026-12-24 |
+| `wordpress-hunk-companion-1.8.4-cve-2024-9707` | web-apps | — | vuln | CVE-2024-9707 | no | critical | real | 2026-12-25 | custom-only | 2026-12-25 |
+| `wordpress-loginizer-1.6.3-cve-2020-27615` | web-apps | — | vuln | CVE-2020-27615 | no | critical | real | 2026-12-25 | scanner | 2026-12-25 |
+| `wordpress-post-smtp-2.8.7-cve-2023-6875` | web-apps | — | vuln | CVE-2023-6875 | no | critical | real | 2026-12-25 | scanner | 2026-12-25 |
 | `wordpress-really-simple-security-9.1.1.1-cve-2024-10924` | web-apps | — | vuln | CVE-2024-10924 | no | critical | real | 2026-12-25 | scanner | 2026-12-25 |
+| `wordpress-royal-elementor-addons-1.3.78-cve-2023-5360` | web-apps | — | vuln | CVE-2023-5360 | no | critical | real | 2026-12-25 | scanner | 2026-12-25 |
+| `wordpress-simple-file-list-4.2.2-cve-2020-36847` | web-apps | — | vuln | CVE-2020-36847 | no | critical | real | 2026-12-25 | scanner | 2026-12-25 |
 | `wordpress-social-warfare-3.5.2-cve-2019-9978` | web-apps | — | vuln | CVE-2019-9978 | **yes** | critical | real | 2026-12-24 | scanner | 2026-12-10 |
+| `wordpress-startklar-elementor-addons-1.7.13-cve-2024-4345` | web-apps | — | vuln | CVE-2024-4345 | no | critical | real | 2026-12-25 | custom-only | 2026-12-25 |
+| `wordpress-suretriggers-1.0.78-cve-2025-3102` | web-apps | — | vuln | CVE-2025-3102 | no | high | real | 2026-12-25 | scanner | 2026-12-25 |
+| `wordpress-the-events-calendar-6.6.4-cve-2024-8275` | web-apps | — | vuln | CVE-2024-8275 | no | critical | real | 2026-12-25 | custom-only | 2026-12-25 |
 | `wordpress-ultimate-member-2.6.6-cve-2023-3460` | web-apps | — | vuln | CVE-2023-3460 | no | critical | real | 2026-12-25 | custom-only | 2026-12-25 |
 | `wordpress-woocommerce-payments-5.6.1-cve-2023-28121` | web-apps | — | vuln | CVE-2023-28121 | no | critical | real | 2026-12-24 | scanner | 2026-12-24 |
+| `wordpress-wp-fastest-cache-1.2.1-cve-2023-6063` | web-apps | — | vuln | CVE-2023-6063 | no | high | real | 2026-12-25 | scanner | 2026-12-25 |
+| `wordpress-wp-google-maps-7.11.17-cve-2019-10692` | web-apps | — | vuln | CVE-2019-10692 | no | critical | real | 2026-12-25 | scanner | 2026-12-25 |
+| `wordpress-wp-time-capsule-1.22.21-cve-2024-8856` | web-apps | — | vuln | CVE-2024-8856 | no | critical | real | 2026-12-25 | scanner | 2026-12-25 |
 | `wp-file-manager-6.8-cve-2020-25213` | web-apps | — | vuln | CVE-2020-25213 | **yes** | critical | real | 2026-12-23 | scanner | 2026-11-21 |
 | `wp-yoast-seo-author-sitemap-user-enumeration` | web-apps | — | misconfig, exposure | VS-MISCONF-WP-YOAST-AUTHOR-SITEMAP | no | info | real | 2026-12-23 | scanner | 2026-12-01 |
 | `wso2am-4.0.0-cve-2022-29464` | web-apps | — | vuln | CVE-2022-29464 | **yes** | critical | real | 2026-12-24 | scanner | 2026-12-25 |
@@ -536,6 +591,7 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `xwiki-15.10.10-cve-2025-24893` | web-apps | — | vuln | CVE-2025-24893 | **yes** | critical | real | 2026-12-24 | scanner | 2026-11-21 |
 | `xwiki-15.5.2-cve-2024-21650` | web-apps | — | vuln | CVE-2024-21650 | no | critical | real | 2026-12-25 | scanner | 2026-12-25 |
 | `xwiki-15.5.3-cve-2024-31982` | web-apps | — | vuln | CVE-2024-31982 | no | critical | real | 2026-12-25 | scanner | 2026-12-25 |
+| `xxl-job-admin-default-login` | web-apps | — | misconfig, default-login | VS-MISCONF-XXL-JOB-ADMIN-DEFAULT-LOGIN | no | critical | real | 2026-12-25 | scanner | 2026-12-25 |
 | `xxl-job-executor-unauthenticated-access` | web-apps | — | misconfig | VS-MISCONF-XXL-JOB-EXECUTOR-UNAUTH | no | critical | real | 2026-12-25 | scanner | 2026-12-25 |
 | `yapi-1.10.2-token-nosql-injection` | web-apps | — | vuln | VS-VULN-YAPI-TOKEN-NOSQLI | no | critical | real | 2026-12-25 | custom-only | 2026-12-25 |
 | `yapi-1.9.2-mock-script-rce` | web-apps | — | vuln | VS-VULN-YAPI-MOCK-SCRIPT-RCE | no | critical | real | 2026-12-25 | scanner | 2026-12-25 |
@@ -546,9 +602,11 @@ Verified is `metadata.verification`: **no** means the contract is statically val
 | `zabbix-5.4.8-cve-2022-23134` | web-apps | — | vuln | CVE-2022-23134 | **yes** | medium | real | 2026-12-24 | scanner | 2026-12-10 |
 | `zabbix-6.4.12-cve-2024-22120` | web-apps | — | vuln | CVE-2024-22120 | no | critical | real | 2026-12-24 | scanner | 2026-12-24 |
 | `zabbix-7.0.0-cve-2024-42327` | web-apps | — | vuln | CVE-2024-42327 | no | critical | real | 2026-12-24 | scanner | 2026-12-24 |
+| `zabbix-default-login` | web-apps | — | misconfig, default-login | VS-MISCONF-ZABBIX-DEFAULT-LOGIN | no | high | real | 2026-12-25 | scanner | 2026-12-25 |
 | `zammad-6.5.4-cve-2026-102489` | web-apps | — | vuln | CVE-2026-102489 | **yes** | critical | real | 2026-12-24 | scanner | 2026-12-10 |
 | `zenml-0.46.0-cve-2024-25723` | web-apps | — | vuln | CVE-2024-25723, GHSA-vf7j-cmrj-pmmm | no | high | real | 2026-12-24 | unset | 2026-12-24 |
 | `zk-9.6.0.1-cve-2022-36537` | web-apps | — | vuln | CVE-2022-36537 | **yes** | high | real | 2026-12-25 | unset | 2026-12-24 |
+| `zoneminder-1.36.32-cve-2023-26035` | web-apps | — | vuln | CVE-2023-26035, GHSA-72rg-h4vf-29gr | no | critical | real | 2026-12-25 | custom-only | 2026-12-25 |
 | `apache-httpd-2.4.29-cve-2017-15715` | web-servers | — | vuln | CVE-2017-15715 | no | high | real | 2026-12-23 | custom-only | 2026-12-24 |
 | `apache-httpd-2.4.48-cve-2021-40438` | web-servers | — | vuln | CVE-2021-40438 | **yes** | critical | real | 2026-12-24 | scanner | 2026-12-10 |
 | `apache-httpd-2.4.49-cve-2021-41773` | web-servers | — | vuln | CVE-2021-41773 | **yes** | high | real | 2026-12-23 | scanner | 2026-11-20 |
