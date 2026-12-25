@@ -1,0 +1,130 @@
+#!/usr/local/bin/node
+'use strict';
+const crypto = require('crypto');
+const { request, login, cookieOf, fail } = require('./vs-yapi-lib.js');
+
+const NONCE = crypto.randomBytes(6).toString('hex');
+const EMAIL = 'vs-probe-' + NONCE + '@example.invalid';
+const PASSWORD = crypto.randomBytes(12).toString('hex');
+const MOCK_PATH = '/vs-probe-' + NONCE;
+
+function code(res) {
+  return res.json && typeof res.json.errcode === 'number' ? res.json.errcode : -1;
+}
+
+function data(res, what) {
+  if (code(res) !== 0) throw new Error(what + ': ' + res.body.slice(0, 200));
+  return res.json.data;
+}
+
+// the fixed releases hand the script to safeify, whose worker setup needs a writable cgroup tree
+function sandboxRefused(res) {
+  return code(res) === 400 && String(res.json.errmsg).indexOf('/sys/fs/cgroup') !== -1;
+}
+
+async function saveScript(cookie, pid, iid, script) {
+  const res = await request('POST', '/api/plugin/advmock/save', {
+    cookie,
+    json: { project_id: pid, interface_id: iid, mock_script: script, enable: true }
+  });
+  return code(res) === 0;
+}
+
+async function cleanup(pid, gid, uid) {
+  const admin = await login();
+  if (!admin) return 'admin login failed';
+  const done = [];
+  const step = async (label, id, method, path, body) => {
+    if (id === undefined) return;
+    const res = await request(method, path, { cookie: admin.cookie, json: body });
+    done.push(label + (code(res) === 0 ? ' deleted' : ' NOT deleted'));
+  };
+  await step('project', pid, 'POST', '/api/project/del', { id: pid });
+  await step('group', gid, 'POST', '/api/group/del', { id: gid });
+  await step('user', uid, 'POST', '/api/user/del', { id: uid });
+  return done.join(', ');
+}
+
+(async () => {
+  const status = await request('GET', '/api/user/status');
+  if (status.status !== 200 || code(status) !== 40011) fail('status endpoint: ' + status.body.slice(0, 200));
+  console.log('status: up');
+
+  const reg = await request('POST', '/api/user/reg', {
+    json: { email: EMAIL, password: PASSWORD, username: 'vs-probe-' + NONCE }
+  });
+  if (code(reg) !== 0) {
+    console.log('register: refused');
+    return;
+  }
+  const uid = reg.json.data.uid;
+  const cookie = cookieOf(reg);
+  console.log('register: open, role ' + reg.json.data.role);
+
+  let pid;
+  let gid;
+  try {
+    const group = data(await request('GET', '/api/group/get_mygroup', { cookie }), 'own group');
+    gid = group._id;
+    const project = data(
+      await request('POST', '/api/project/add', {
+        cookie,
+        json: {
+          name: 'vs-probe-' + NONCE,
+          basepath: '',
+          group_id: String(gid),
+          icon: 'code-o',
+          color: 'blue',
+          project_type: 'private'
+        }
+      }),
+      'project add'
+    );
+    pid = project._id;
+    console.log('project: created');
+
+    const menu = data(await request('GET', '/api/interface/list_menu?project_id=' + pid, { cookie }), 'interface menu');
+    if (!menu.length) throw new Error('project has no category');
+    const iface = data(
+      await request('POST', '/api/interface/add', {
+        cookie,
+        json: { method: 'GET', catid: String(menu[0]._id), title: 'vs probe', path: MOCK_PATH, project_id: pid }
+      }),
+      'interface add'
+    );
+    console.log('interface: created');
+
+    const stored = await saveScript(cookie, pid, iface._id, "mockJson = { vs: 'control-' + (6 * 7) + '-" + NONCE + "' };");
+    const control = await request('GET', '/mock/' + pid + MOCK_PATH);
+    console.log(
+      'control: ' +
+        (stored && control.status === 200 && control.json && control.json.vs === 'control-42-' + NONCE
+          ? 'mock script ran'
+          : sandboxRefused(control)
+          ? 'mock script not run, sandbox worker setup refused'
+          : 'unexpected answer: ' + control.body.slice(0, 200))
+    );
+
+    const script =
+      "var p = this.constructor.constructor('return process')();" +
+      "mockJson = { vs: 'vs-yapi-' + (7 * 191) + '-" + NONCE + "'," +
+      " id: p.mainModule.require('child_process').execSync('id -u; id -un').toString()," +
+      " main: p.mainModule.filename };";
+    console.log('script: ' + ((await saveScript(cookie, pid, iface._id, script)) ? 'stored' : 'refused'));
+
+    const res = await request('GET', '/mock/' + pid + MOCK_PATH);
+    if (res.json && res.json.vs === 'vs-yapi-1337-' + NONCE) {
+      console.log(
+        'mock: vs-yapi-1337 as ' + String(res.json.id).trim().split(/\s+/).join(' ') + ' in ' + res.json.main
+      );
+    } else if (res.body.indexOf(NONCE) !== -1) {
+      console.log('mock: unexpected answer: ' + res.body.slice(0, 200));
+    } else if (sandboxRefused(res)) {
+      console.log('mock: no marker, sandbox worker setup refused');
+    } else {
+      console.log('mock: no marker: ' + res.body.slice(0, 200));
+    }
+  } finally {
+    console.log('cleanup: ' + (await cleanup(pid, gid, uid)));
+  }
+})().catch(e => fail(e.message));
