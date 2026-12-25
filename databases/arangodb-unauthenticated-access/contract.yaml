@@ -1,0 +1,214 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: arangodb-unauthenticated-access
+  summary: >-
+    ArangoDB started with authentication disabled (ARANGO_NO_AUTH=1 in the
+    official image, which is --server.authentication false), so every client
+    that reaches the HTTP API and web interface (8529) acts as the root user:
+    it can list and read every database, run any AQL query through
+    /_api/cursor, write documents and create and drop databases without
+    credentials (CWE-306). The patched state turns authentication on and sets
+    a root password, nothing else. Verified benignly by listing the databases,
+    reading a seeded canary document directly and through an AQL query, and
+    creating, writing, reading back and dropping one probe database.
+  vuln_refs: [VS-MISCONF-ARANGODB-UNAUTH]
+  cwe: [CWE-306]
+  severity: high
+  class: [misconfig, exposure]
+  tags: [arangodb, database, aql, unauth, missing-authentication, misconfiguration, config-axis, multi-arch]
+  references:
+    - https://docs.arangodb.com/3.12/operations/security/security-options/
+    - https://docs.arangodb.com/3.12/components/arangodb-server/options/#--serverauthentication
+    - https://docs.arangodb.com/3.12/develop/http-api/queries/aql-queries/
+    - https://hub.docker.com/_/arangodb
+    - https://cwe.mitre.org/data/definitions/306.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: custom-only
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: image
+  image: arangodb:3.12.15
+  digest: sha256:057850a585157fb7d70817a39ee42242155780379573e5d8638d1f2ce593b38e
+
+service:
+  ports:
+    - { container: 8529, protocol: http }
+  healthcheck:
+    http: { path: /_admin/server/availability, status: 200 }
+    timeout: 180s
+
+states:
+  vulnerable:
+    environment:
+      ARANGO_NO_AUTH: "1"
+    overlay:
+      - { src: files/common/vs-seed.sh, dest: /opt/vulnsuite/vs-seed.sh, mode: "0755" }
+    seed:
+      - run: /opt/vulnsuite/vs-seed.sh
+    verify:
+      - http:
+          path: /_api/version
+          status: 200
+          header_matches: { Server: '^ArangoDB$' }
+          header_absent: [WWW-Authenticate]
+          body_matches: '"server":"arango",.*"version":"3\.12\.15"'
+      - http:
+          path: /_admin/aardvark/config.js
+          status: 200
+          body_matches: '"authenticationEnabled":false'
+      - http:
+          path: /_api/database
+          status: 200
+          body_matches: '"result":\["_system","vsdemo"\]'
+      - http:
+          path: /_api/user/root
+          status: 200
+          body_matches: '"user":"root","active":true'
+      - http:
+          path: /_db/vsdemo/_api/document/canary/marker
+          status: 200
+          body_matches: '"_id":"canary/marker",.*"source":"seed","token":"vs-canary-6c1e8f3a9d27"'
+      - http:
+          method: POST
+          path: /_db/vsdemo/_api/cursor
+          headers: { Content-Type: application/json }
+          body: '{"query":"FOR d IN canary FILTER d._key == \"marker\" RETURN {token: d.token, user: CURRENT_USER()}"}'
+          status: 201
+          body_matches: '^\{"result":\[\{"token":"vs-canary-6c1e8f3a9d27","user":null\}\],"hasMore":false'
+      - http:
+          method: POST
+          path: /_api/database
+          headers: { Content-Type: application/json }
+          body: '{"name":"vsprobe"}'
+          status: 201
+          body_matches: '^\{"error":false,"code":201,"result":true\}\s*$'
+      - http:
+          method: POST
+          path: /_db/vsprobe/_api/collection
+          headers: { Content-Type: application/json }
+          body: '{"name":"probe"}'
+          status: 200
+          body_matches: '"error":false,.*"name":"probe"'
+      - http:
+          method: POST
+          path: /_db/vsprobe/_api/cursor
+          headers: { Content-Type: application/json }
+          body: '{"query":"INSERT {_key: \"p\", value: 1337} INTO probe RETURN NEW.value"}'
+          status: 201
+          body_matches: '^\{"result":\[1337\],"hasMore":false'
+      - http:
+          path: /_db/vsprobe/_api/document/probe/p
+          status: 200
+          body_matches: '"_id":"probe/p",.*"value":1337'
+      - http:
+          method: DELETE
+          path: /_api/database/vsprobe
+          status: 200
+          body_matches: '^\{"error":false,"code":200,"result":true\}\s*$'
+      - http:
+          path: /_api/database
+          status: 200
+          body_matches: '"result":\["_system","vsdemo"\]'
+          body_absent: vsprobe
+  patched:
+    environment:
+      ARANGO_ROOT_PASSWORD: vs-3Nf8QxW6hLd2RtY9
+    overlay:
+      - { src: files/common/vs-seed.sh, dest: /opt/vulnsuite/vs-seed.sh, mode: "0755" }
+    seed:
+      - run: /opt/vulnsuite/vs-seed.sh
+    verify:
+      - http:
+          path: /_api/version
+          status: 401
+          header_matches: { Server: '^ArangoDB$', WWW-Authenticate: 'realm="ArangoDB"' }
+          body_matches: '^\{"code":401,"error":true,"errorMessage":"User not authenticated","errorNum":11\}\s*$'
+          body_absent: '"version"'
+      - http:
+          path: /_admin/aardvark/config.js
+          status: 200
+          body_matches: '"authenticationEnabled":true'
+      - http:
+          path: /_api/database
+          status: 401
+          body_matches: '"errorMessage":"User not authenticated"'
+          body_absent: vsdemo
+      - http:
+          path: /_api/user/root
+          status: 401
+          body_matches: '"errorMessage":"User not authenticated"'
+          body_absent: '"active"'
+      - http:
+          path: /_db/vsdemo/_api/document/canary/marker
+          status: 401
+          body_matches: '"errorMessage":"User not authenticated"'
+          body_absent: vs-canary-6c1e8f3a9d27
+      - http:
+          method: POST
+          path: /_db/vsdemo/_api/cursor
+          headers: { Content-Type: application/json }
+          body: '{"query":"FOR d IN canary FILTER d._key == \"marker\" RETURN {token: d.token, user: CURRENT_USER()}"}'
+          status: 401
+          header_matches: { WWW-Authenticate: 'realm="ArangoDB"' }
+          body_matches: '"errorMessage":"User not authenticated"'
+          body_absent: vs-canary-6c1e8f3a9d27
+      - http:
+          method: POST
+          path: /_api/database
+          headers: { Content-Type: application/json }
+          body: '{"name":"vsprobe"}'
+          status: 401
+          body_matches: '"errorMessage":"User not authenticated"'
+      - http:
+          method: POST
+          path: /_db/vsdemo/_api/cursor
+          headers: { Content-Type: application/json }
+          body: '{"query":"INSERT {_key: \"p\", value: 1337} INTO canary RETURN NEW.value"}'
+          status: 401
+          body_matches: '"errorMessage":"User not authenticated"'
+          body_absent: "1337"
+      - http:
+          path: /_db/vsdemo/_api/document/canary/marker
+          headers: { Authorization: "Basic cm9vdDp2cy13cm9uZw==" }
+          status: 401
+          body_matches: '"errorMessage":"User not authenticated"'
+          body_absent: vs-canary-6c1e8f3a9d27
+      - http:
+          path: /_api/version
+          headers: { Authorization: "Basic cm9vdDp2cy0zTmY4UXhXNmhMZDJSdFk5" }
+          status: 200
+          body_matches: '"server":"arango",.*"version":"3\.12\.15"'
+      - http:
+          path: /_api/database
+          headers: { Authorization: "Basic cm9vdDp2cy0zTmY4UXhXNmhMZDJSdFk5" }
+          status: 200
+          body_matches: '"result":\["_system","vsdemo"\]'
+          body_absent: vsprobe
+      - http:
+          path: /_db/vsdemo/_api/document/canary/marker
+          headers: { Authorization: "Basic cm9vdDp2cy0zTmY4UXhXNmhMZDJSdFk5" }
+          status: 200
+          body_matches: '"_id":"canary/marker",.*"source":"seed","token":"vs-canary-6c1e8f3a9d27"'
+      - http:
+          method: POST
+          path: /_db/vsdemo/_api/cursor
+          headers: { Content-Type: application/json, Authorization: "Basic cm9vdDp2cy0zTmY4UXhXNmhMZDJSdFk5" }
+          body: '{"query":"FOR d IN canary FILTER d._key == \"marker\" RETURN {token: d.token, user: CURRENT_USER()}"}'
+          status: 201
+          body_matches: '^\{"result":\[\{"token":"vs-canary-6c1e8f3a9d27","user":"root"\}\],"hasMore":false'
+      - http:
+          method: POST
+          path: /_db/vsdemo/_api/cursor
+          headers: { Content-Type: application/json, Authorization: "Basic cm9vdDp2cy0zTmY4UXhXNmhMZDJSdFk5" }
+          body: '{"query":"RETURN LENGTH(canary)"}'
+          status: 201
+          body_matches: '^\{"result":\[1\],"hasMore":false'
