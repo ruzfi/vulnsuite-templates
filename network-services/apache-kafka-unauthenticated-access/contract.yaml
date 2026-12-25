@@ -1,0 +1,151 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: apache-kafka-unauthenticated-access
+  summary: >-
+    Apache Kafka broker with a PLAINTEXT listener and no authorizer, which is
+    how it runs out of the box, so any client that reaches port 9092 lists
+    the topics, reads every message, writes messages and creates and deletes
+    topics without credentials (CWE-306). The patched state is the same image
+    with SASL_PLAINTEXT listeners (SASL/PLAIN) for clients and for the KRaft
+    controller and with the StandardAuthorizer denying everything that has no
+    ACL. Verified benignly by a credential-free Metadata request at the wire
+    level, by reading a seeded canary message and by creating, writing,
+    reading back and deleting one scratch topic.
+  vuln_refs: [VS-MISCONF-KAFKA-UNAUTH]
+  cwe: [CWE-306]
+  severity: high
+  class: [misconfig, exposure]
+  tags: [apache, kafka, message-broker, kraft, unauth, missing-authentication, misconfiguration, config-axis, java, multi-arch]
+  references:
+    - https://kafka.apache.org/documentation/#security_overview
+    - https://kafka.apache.org/documentation/#security_sasl_plain
+    - https://kafka.apache.org/documentation/#security_authz
+    - https://kafka.apache.org/protocol
+    - https://hub.docker.com/r/apache/kafka
+    - https://cwe.mitre.org/data/definitions/306.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:kafka-topics-list"]
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+requires:
+  arch: [amd64, arm64]
+
+base:
+  kind: image
+  image: apache/kafka:4.4.0
+  digest: sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f
+
+service:
+  ports:
+    - { container: 9092, protocol: tcp }
+  environment:
+    KAFKA_HEAP_OPTS: "-Xms256m -Xmx256m"
+  healthcheck:
+    tcp: { port: 9092 }
+    timeout: 120s
+
+states:
+  vulnerable:
+    overlay:
+      - { src: files/vulnerable/server.properties, dest: /etc/kafka/vs/server.properties, mode: "0644" }
+      - { src: files/common/vs-kafka-start, dest: /usr/local/bin/vs-kafka-start, mode: "0755" }
+      - { src: files/common/vs-kafka-probe, dest: /usr/local/bin/vs-kafka-probe, mode: "0755" }
+    command:
+      - /usr/local/bin/vs-kafka-start
+    seed:
+      - run: |
+          set -e
+          bs="$(hostname -i | awk '{print $1}'):9092"
+          n=0
+          until /opt/kafka/bin/kafka-topics.sh --bootstrap-server "$bs" --create --if-not-exists --topic vs-canary --partitions 1 --replication-factor 1; do
+            n=$((n+1)); [ "$n" -lt 20 ]; sleep 3
+          done
+          echo vs-canary-3f9a61c07be2 | /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server "$bs" --topic vs-canary
+    verify:
+      - net:
+          port: 9092
+          timeout: 10
+          steps:
+            - send: "\x00\x00\x00\x12\x00\x12\x00\x00\x00\x00\x00\x01\x00\x08vs-probe"
+              expect: "^\\x00\\x00\\x01[\\s\\S]\\x00\\x00\\x00\\x01\\x00\\x00\\x00\\x00\\x00"
+            - send: "\x00\x00\x00\x21\x00\x03\x00\x01\x00\x00\x00\x02\x00\x08vs-probe\x00\x00\x00\x01\x00\x09vs-canary"
+              expect: "^\\x00\\x00\\x00[\\s\\S]\\x00\\x00\\x00\\x02\\x00\\x00\\x00\\x01\\x00\\x00\\x00\\x01\\x00[\\s\\S][0-9.]+\\x00\\x00\\x23[\\s\\S]{3}\\x00\\x00\\x00\\x01\\x00\\x00\\x00\\x01\\x00\\x00\\x00\\x09vs-canary\\x00\\x00\\x00\\x00\\x01\\x00\\x00"
+      - net:
+          port: 9092
+          timeout: 10
+          steps:
+            - send: "\x00\x00\x00\x19\x00\x11\x00\x01\x00\x00\x00\x03\x00\x08vs-probe\x00\x05PLAIN"
+              expect: "^\\x00\\x00\\x00\\x0a\\x00\\x00\\x00\\x03\\x00\\x22\\x00\\x00\\x00\\x00$"
+      - exec:
+          run: /usr/local/bin/vs-kafka-probe
+          expect_exit: 0
+          timeout: 180
+          stdout_matches: '^client: anonymous\ntarget: non-loopback yes\ntopics: vs-canary\ncanary: vs-canary-3f9a61c07be2\ncreate: created\nproduce: sent\nread back: 1337\ndelete: deleted\ntopics after: vs-canary\ncontroller: quorum leader is node 1\n$'
+  patched:
+    overlay:
+      - { src: files/patched/server.properties, dest: /etc/kafka/vs/server.properties, mode: "0644" }
+      - { src: files/patched/vs-admin.properties, dest: /etc/kafka/vs/vs-admin.properties, mode: "0644" }
+      - { src: files/patched/vs-reader.properties, dest: /etc/kafka/vs/vs-reader.properties, mode: "0644" }
+      - { src: files/patched/vs-wrong.properties, dest: /etc/kafka/vs/vs-wrong.properties, mode: "0644" }
+      - { src: files/common/vs-kafka-start, dest: /usr/local/bin/vs-kafka-start, mode: "0755" }
+      - { src: files/common/vs-kafka-probe, dest: /usr/local/bin/vs-kafka-probe, mode: "0755" }
+    command:
+      - /usr/local/bin/vs-kafka-start
+    seed:
+      - run: |
+          set -e
+          bs="$(hostname -i | awk '{print $1}'):9092"
+          cfg=/etc/kafka/vs/vs-admin.properties
+          n=0
+          until /opt/kafka/bin/kafka-topics.sh --bootstrap-server "$bs" --command-config "$cfg" --create --if-not-exists --topic vs-canary --partitions 1 --replication-factor 1; do
+            n=$((n+1)); [ "$n" -lt 20 ]; sleep 3
+          done
+          echo vs-canary-3f9a61c07be2 | /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server "$bs" --command-config "$cfg" --topic vs-canary
+          /opt/kafka/bin/kafka-acls.sh --bootstrap-server "$bs" --command-config "$cfg" --add --allow-principal User:vs-reader --operation Read --operation Describe --topic vs-canary
+    verify:
+      - net:
+          port: 9092
+          timeout: 10
+          steps:
+            - send: "\x00\x00\x00\x12\x00\x12\x00\x00\x00\x00\x00\x01\x00\x08vs-probe"
+              expect: "^\\x00\\x00\\x01[\\s\\S]\\x00\\x00\\x00\\x01\\x00\\x00\\x00\\x00\\x00"
+            - send: "\x00\x00\x00\x21\x00\x03\x00\x01\x00\x00\x00\x02\x00\x08vs-probe\x00\x00\x00\x01\x00\x09vs-canary"
+              expect: "^$"
+              expect_absent: "vs-canary"
+      - net:
+          port: 9092
+          timeout: 10
+          steps:
+            - send: "\x00\x00\x00\x19\x00\x11\x00\x01\x00\x00\x00\x03\x00\x08vs-probe\x00\x05PLAIN"
+              expect: "^\\x00\\x00\\x00\\x11\\x00\\x00\\x00\\x03\\x00\\x00\\x00\\x00\\x00\\x01\\x00\\x05PLAIN$"
+            - send: "\x00\x00\x00\x28\x00\x24\x00\x00\x00\x00\x00\x04\x00\x08vs-probe\x00\x00\x00\x12\x00vs-probe\x00vs-wrong"
+              expect: "^\\x00\\x00\\x00\\x3f\\x00\\x00\\x00\\x04\\x00\\x3a\\x00\\x33Authentication failed: Invalid username or password\\x00\\x00\\x00\\x00$"
+      - exec:
+          run: /usr/local/bin/vs-kafka-probe
+          expect_exit: 0
+          timeout: 180
+          stdout_matches: '^client: anonymous\ntarget: non-loopback yes\ntopics: timed out, the broker never answered\ncanary: timed out, the broker never answered\ncreate: timed out, the broker never answered\nproduce: timed out, the broker never answered\nread back: timed out, the broker never answered\ndelete: timed out, the broker never answered\ntopics after: timed out, the broker never answered\ncontroller: timed out, the broker never answered\n$'
+      - exec:
+          run: /usr/local/bin/vs-kafka-probe /etc/kafka/vs/vs-wrong.properties
+          expect_exit: 0
+          timeout: 180
+          stdout_matches: '^client: vs-reader\ntarget: non-loopback yes\ntopics: authentication failed\ncanary: authentication failed\n[\s\S]*\ncontroller: authentication failed\n$'
+      - exec:
+          run: /usr/local/bin/vs-kafka-probe /etc/kafka/vs/vs-reader.properties
+          expect_exit: 0
+          timeout: 180
+          stdout_matches: '^client: vs-reader\ntarget: non-loopback yes\ntopics: vs-canary\ncanary: vs-canary-3f9a61c07be2\ncreate: not authorized\nproduce: not authorized\nread back: not authorized\ndelete: no such topic\ntopics after: vs-canary\ncontroller: authentication failed\n$'
+      - exec:
+          run: /usr/local/bin/vs-kafka-probe /etc/kafka/vs/vs-admin.properties
+          expect_exit: 0
+          timeout: 180
+          stdout_matches: '^client: vs-admin\ntarget: non-loopback yes\ntopics: vs-canary\ncanary: vs-canary-3f9a61c07be2\ncreate: created\nproduce: sent\nread back: 1337\ndelete: deleted\ntopics after: vs-canary\ncontroller: quorum leader is node 1\n$'

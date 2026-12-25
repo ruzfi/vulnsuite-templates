@@ -1,0 +1,74 @@
+#!/bin/bash
+# Usage: vs-kafka-probe [client.properties]
+# Talks to the broker on the container's non-loopback address with the
+# bundled command line tools, one operation per client: lists the topics,
+# reads the seeded canary message, creates a scratch topic, writes one message
+# to it, reads it back, deletes the scratch topic and lists the topics again.
+# The last line asks the KRaft controller listener (9093) for the quorum
+# status. Without an argument the clients send no credentials; with one, they
+# use the security settings in that file.
+set -u
+B=/opt/kafka/bin
+ip="$(hostname -i | awk '{print $1}')"
+bs="$ip:9092"
+cfg="$(mktemp)"
+trap 'rm -f "$cfg"' EXIT
+printf 'request.timeout.ms=2000\ndefault.api.timeout.ms=4000\nreconnect.backoff.max.ms=500\n' > "$cfg"
+who=anonymous
+if [ -n "${1:-}" ]; then
+  cat "$1" >> "$cfg"
+  who="$(sed -n 's/.* username="\([^"]*\)".*/\1/p' "$1")"
+fi
+
+why() {
+  case "$1" in
+    *"Invalid username or password"*) echo "authentication failed" ;;
+    *AuthorizationException*|*"Authorization failed"*) echo "not authorized" ;;
+    *"does not exist"*) echo "no such topic" ;;
+    *TimeoutException*|*"Timed out"*) echo "timed out, the broker never answered" ;;
+    *) echo "failed" ;;
+  esac
+}
+topics() {
+  local out
+  if out="$($B/kafka-topics.sh --bootstrap-server "$bs" --command-config "$cfg" --list --exclude-internal 2>&1)"; then
+    echo "$out" | tr '\n' ' ' | sed -e 's/ *$//'
+  else
+    why "$out"
+  fi
+}
+admin() {
+  local ok="$1" out
+  shift
+  if out="$($B/kafka-topics.sh --bootstrap-server "$bs" --command-config "$cfg" "$@" 2>&1)"; then echo "$ok"; else why "$out"; fi
+}
+consume() {
+  local out msg
+  out="$($B/kafka-console-consumer.sh --bootstrap-server "$bs" --command-config "$cfg" --topic "$1" --partition 0 --offset earliest --max-messages 1 --timeout-ms 4000 2>&1)"
+  msg="$(echo "$out" | grep -E '^(vs-canary-[0-9a-f]+|1337)$' | head -n 1)"
+  if [ -n "$msg" ]; then echo "$msg"; else why "$out"; fi
+}
+produce() {
+  local out
+  out="$(echo "$2" | $B/kafka-console-producer.sh --bootstrap-server "$bs" --command-config "$cfg" --command-property enable.idempotence=false --command-property max.block.ms=4000 --topic "$1" 2>&1)"
+  if [ -z "$out" ]; then echo "sent"; else why "$out"; fi
+}
+controller() {
+  local out
+  if out="$($B/kafka-metadata-quorum.sh --bootstrap-controller "$ip:9093" --command-config "$cfg" describe --status 2>&1)"; then
+    echo "$out" | sed -n 's/^LeaderId: *\([0-9]*\).*/quorum leader is node \1/p'
+  else
+    why "$out"
+  fi
+}
+
+echo "client: $who"
+case "$ip" in 127.*|"") echo "target: non-loopback no" ;; *) echo "target: non-loopback yes" ;; esac
+echo "topics: $(topics)"
+echo "canary: $(consume vs-canary)"
+echo "create: $(admin created --create --topic vs-probe --partitions 1 --replication-factor 1)"
+echo "produce: $(produce vs-probe 1337)"
+echo "read back: $(consume vs-probe)"
+echo "delete: $(admin deleted --delete --topic vs-probe)"
+echo "topics after: $(topics)"
+echo "controller: $(controller)"
