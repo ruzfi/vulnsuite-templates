@@ -1,0 +1,229 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: apache-couchdb-unauthenticated-access
+  summary: >-
+    Apache CouchDB 2.x started with no server admin defined ("admin party",
+    the default up to 2.x), so every anonymous client on the HTTP API (5984)
+    is a server administrator: it can list and read every database, write
+    documents, create and delete databases and read and change the node
+    configuration, which is also where admin accounts are created (CWE-306).
+    The patched state defines one server admin and sets require_valid_user,
+    nothing else. Verified benignly by reading the anonymous session, the
+    database list, a seeded canary document and the node configuration, by
+    creating, writing, reading back and deleting one probe database and by
+    setting and deleting one marker configuration key.
+  vuln_refs: [VS-MISCONF-COUCHDB-UNAUTH]
+  cwe: [CWE-306]
+  severity: critical
+  class: [misconfig, exposure]
+  tags: [couchdb, apache, erlang, database, unauth, missing-authentication, misconfiguration, admin-party, config-axis]
+  references:
+    - https://docs.couchdb.org/en/2.3.1/intro/security.html
+    - https://docs.couchdb.org/en/2.3.1/config/auth.html
+    - https://docs.couchdb.org/en/2.3.1/api/server/configuration.html
+    - https://docs.couchdb.org/en/2.3.1/setup/single-node.html
+    - https://hub.docker.com/_/couchdb
+    - https://cwe.mitre.org/data/definitions/306.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:couchdb-adminparty"]
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: image
+  image: couchdb:2.3.1
+  digest: sha256:30dc067ce470fd437f4074d41f150fa81c1ff9c923a371d38f155d1a36159f4e
+
+service:
+  ports:
+    - { container: 5984, protocol: http }
+  healthcheck:
+    tcp: { port: 5984 }
+    timeout: 180s
+
+states:
+  vulnerable:
+    overlay:
+      - { src: files/common/vs-seed.sh, dest: /opt/vulnsuite/vs-seed.sh, mode: "0755" }
+    seed:
+      - run: /opt/vulnsuite/vs-seed.sh
+    verify:
+      - http:
+          path: /
+          status: 200
+          body_matches: '"couchdb":"Welcome","version":"2\.3\.1"'
+      - http:
+          path: /_session
+          status: 200
+          body_matches: '"userCtx":\{"name":null,"roles":\["_admin"\]\}'
+      - http:
+          path: /_all_dbs
+          status: 200
+          body_matches: '^\[.*"vsdemo".*\]\s*$'
+          body_absent: vsprobe
+      - http:
+          path: /vsdemo/canary
+          status: 200
+          body_matches: '"source":"seed","token":"vs-canary-4e7a91c05d3b"'
+      - http:
+          path: /_node/nonode@nohost/_config/admins
+          status: 200
+          body_matches: '^\{\}\s*$'
+      - http:
+          path: /_node/nonode@nohost/_config
+          status: 200
+          body_matches: '"chttpd":\{.*"require_valid_user":"false".*"couch_httpd_auth":\{.*"authentication_db":"_users"'
+      - http:
+          method: PUT
+          path: /vsprobe
+          status: 201
+          body_matches: '^\{"ok":true\}\s*$'
+      - http:
+          method: PUT
+          path: /vsprobe/probe
+          headers: { Content-Type: application/json }
+          body: '{"value":1337}'
+          status: 201
+          body_matches: '"ok":true,"id":"probe","rev":"1-'
+      - http:
+          path: /vsprobe/probe
+          status: 200
+          body_matches: '"_id":"probe","_rev":"1-[0-9a-f]+","value":1337'
+      - http:
+          method: DELETE
+          path: /vsprobe
+          status: 200
+          body_matches: '^\{"ok":true\}\s*$'
+      - http:
+          method: PUT
+          path: /_node/nonode@nohost/_config/vsprobe/marker
+          body: '"1"'
+          status: 200
+          body_matches: '^""\s*$'
+      - http:
+          path: /_node/nonode@nohost/_config/vsprobe
+          status: 200
+          body_matches: '^\{"marker":"1"\}\s*$'
+      - http:
+          method: DELETE
+          path: /_node/nonode@nohost/_config/vsprobe/marker
+          status: 200
+          body_matches: '^"1"\s*$'
+      - http:
+          path: /_node/nonode@nohost/_config/vsprobe
+          status: 200
+          body_matches: '^\{\}\s*$'
+      - http:
+          path: /_all_dbs
+          status: 200
+          body_matches: '"vsdemo"'
+          body_absent: vsprobe
+  patched:
+    environment:
+      COUCHDB_USER: admin
+      COUCHDB_PASSWORD: vs-7Hq2MzR9tKc4XwB6
+    overlay:
+      - { src: files/common/vs-seed.sh, dest: /opt/vulnsuite/vs-seed.sh, mode: "0755" }
+      - { src: files/patched/10-vs-require-valid-user.ini, dest: /opt/couchdb/etc/local.d/10-vs-require-valid-user.ini, mode: "0644" }
+    seed:
+      - run: /opt/vulnsuite/vs-seed.sh
+    verify:
+      - http:
+          path: /
+          status: 401
+          header_matches: { Server: '^CouchDB/2\.3\.1 ' }
+          body_matches: '^\{"error":"unauthorized","reason":"Authentication required\."\}\s*$'
+      - http:
+          path: /_session
+          status: 401
+          body_matches: '"reason":"Authentication required\."'
+          body_absent: userCtx
+      - http:
+          path: /_all_dbs
+          status: 401
+          body_matches: '"reason":"Authentication required\."'
+          body_absent: vsdemo
+      - http:
+          path: /vsdemo/canary
+          status: 401
+          body_matches: '"reason":"Authentication required\."'
+          body_absent: vs-canary-4e7a91c05d3b
+      - http:
+          path: /_node/nonode@nohost/_config/admins
+          status: 401
+          body_matches: '"reason":"Authentication required\."'
+          body_absent: pbkdf2
+      - http:
+          path: /_node/nonode@nohost/_config
+          status: 401
+          body_matches: '"reason":"Authentication required\."'
+          body_absent: require_valid_user
+      - http:
+          method: PUT
+          path: /vsprobe
+          status: 401
+          body_matches: '"reason":"Authentication required\."'
+      - http:
+          method: PUT
+          path: /vsdemo/probe
+          headers: { Content-Type: application/json }
+          body: '{"value":1337}'
+          status: 401
+          body_matches: '"reason":"Authentication required\."'
+      - http:
+          method: PUT
+          path: /_node/nonode@nohost/_config/vsprobe/marker
+          body: '"1"'
+          status: 401
+          body_matches: '"reason":"Authentication required\."'
+      - http:
+          path: /vsdemo/canary
+          headers: { Authorization: "Basic YWRtaW46dnMtd3Jvbmc=" }
+          status: 401
+          body_matches: '^\{"error":"unauthorized","reason":"Name or password is incorrect\."\}\s*$'
+          body_absent: vs-canary-4e7a91c05d3b
+      - http:
+          path: /
+          headers: { Authorization: "Basic YWRtaW46dnMtN0hxMk16Ujl0S2M0WHdCNg==" }
+          status: 200
+          body_matches: '"couchdb":"Welcome","version":"2\.3\.1"'
+      - http:
+          path: /_session
+          headers: { Authorization: "Basic YWRtaW46dnMtN0hxMk16Ujl0S2M0WHdCNg==" }
+          status: 200
+          body_matches: '"userCtx":\{"name":"admin","roles":\["_admin"\]\}'
+      - http:
+          path: /_all_dbs
+          headers: { Authorization: "Basic YWRtaW46dnMtN0hxMk16Ujl0S2M0WHdCNg==" }
+          status: 200
+          body_matches: '^\[.*"vsdemo".*\]\s*$'
+          body_absent: vsprobe
+      - http:
+          path: /vsdemo/canary
+          headers: { Authorization: "Basic YWRtaW46dnMtN0hxMk16Ujl0S2M0WHdCNg==" }
+          status: 200
+          body_matches: '"source":"seed","token":"vs-canary-4e7a91c05d3b"'
+      - http:
+          path: /vsdemo/_all_docs
+          headers: { Authorization: "Basic YWRtaW46dnMtN0hxMk16Ujl0S2M0WHdCNg==" }
+          status: 200
+          body_matches: '"total_rows":1,'
+          body_absent: '"id":"probe"'
+      - http:
+          path: /_node/nonode@nohost/_config/admins
+          headers: { Authorization: "Basic YWRtaW46dnMtN0hxMk16Ujl0S2M0WHdCNg==" }
+          status: 200
+          body_matches: '^\{"admin":"-pbkdf2-[0-9a-f]+,[0-9a-f]+,10"\}\s*$'
+      - http:
+          path: /_node/nonode@nohost/_config/vsprobe
+          headers: { Authorization: "Basic YWRtaW46dnMtN0hxMk16Ujl0S2M0WHdCNg==" }
+          status: 200
+          body_matches: '^\{\}\s*$'
