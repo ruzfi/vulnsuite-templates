@@ -1,0 +1,87 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: tinyfilemanager-default-login
+  summary: >-
+    Tiny File Manager 2.6 served the way its own Dockerfile serves it, with
+    the two accounts the release carries in its source: admin / admin@123
+    with full access and user / 12345 read-only. Anyone who reaches the web
+    port signs in with the published pairs. The admin session lists, reads,
+    uploads, edits and deletes everything under the served directory, which
+    is the web root, so an uploaded PHP file is run by the same server
+    (CWE-1392). The patched state is the same build with a config.php that
+    replaces both password hashes with hashes of long random passwords,
+    nothing else. Verified benignly by signing in, listing the served
+    directory and creating and deleting one empty file.
+  vuln_refs: [VS-MISCONF-TINYFILEMANAGER-DEFAULT-LOGIN]
+  cwe: [CWE-1392]
+  severity: critical
+  class: [misconfig, default-login]
+  tags: [tinyfilemanager, php, file-manager, default-credentials, rce, misconfiguration, config-axis, multi-arch]
+  references:
+    - https://github.com/prasathmani/tinyfilemanager/blob/2.6/tinyfilemanager.php
+    - https://github.com/prasathmani/tinyfilemanager/blob/2.6/Dockerfile
+    - https://github.com/prasathmani/tinyfilemanager/wiki/Security-and-User-Management
+    - https://tinyfilemanager.github.io/docs/
+    - https://cwe.mitre.org/data/definitions/1392.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: custom-only
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+requires:
+  arch: [amd64, arm64]
+
+base:
+  kind: build
+  context: src
+  dockerfile: Dockerfile
+
+service:
+  ports:
+    - { container: 80, protocol: http }
+  healthcheck:
+    http: { path: /, status: 200 }
+    timeout: 60s
+
+states:
+  vulnerable:
+    verify:
+      - http:
+          path: /
+          status: 200
+          body_matches: 'name="fm_pwd"[\s\S]*data-version="2\.6"'
+      - http:
+          path: "/?p="
+          status: 200
+          body_matches: 'name="fm_usr"'
+          body_absent: vs-marker-9d3f1a6c52e8
+      - exec:
+          run: /opt/vulnsuite/vs-login-probe.sh
+          expect_exit: 0
+          timeout: 90
+          stdout_matches: '^target: non-loopback yes\nno session: 200 login form, marker listed=no\nadmin wrong password: login=302 \[Login failed\. Invalid username or password\] then 200 login form, marker listed=no\nadmin default password: login=302 \[You are logged in\] then 200 file list, marker listed=yes\nadmin default password: create=302 listed=yes delete=302 listed=no\nuser default password: login=302 \[You are logged in\] then 200 file list, marker listed=yes\nuser default password: create=200 listed=no delete=200 listed=no\n$'
+  patched:
+    overlay:
+      - { src: files/patched/config.php, dest: site/config.php }
+    verify:
+      - http:
+          path: /
+          status: 200
+          body_matches: 'name="fm_pwd"[\s\S]*data-version="2\.6"'
+      - http:
+          path: "/?p="
+          status: 200
+          body_matches: 'name="fm_usr"'
+          body_absent: vs-marker-9d3f1a6c52e8
+      - exec:
+          run: /opt/vulnsuite/vs-login-probe.sh Vs-7hQ2mX9tLc4Rw8Zb5Kn3Pd
+          expect_exit: 0
+          timeout: 90
+          stdout_matches: '^target: non-loopback yes\nno session: 200 login form, marker listed=no\nadmin wrong password: login=302 \[Login failed\. Invalid username or password\] then 200 login form, marker listed=no\nadmin default password: login=302 \[Login failed\. Invalid username or password\] then 200 login form, marker listed=no\nuser default password: login=302 \[Login failed\. Invalid username or password\] then 200 login form, marker listed=no\nadmin configured password: login=302 \[You are logged in\] then 200 file list, marker listed=yes\n$'
