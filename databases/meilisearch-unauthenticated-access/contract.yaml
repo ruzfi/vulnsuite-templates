@@ -1,0 +1,225 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: meilisearch-unauthenticated-access
+  summary: >-
+    Meilisearch started without a master key, which the default development
+    environment allows, so its HTTP API (7700) accepts every request without
+    an API key: any network client can list the indexes, read and search
+    every document, add and delete documents and indexes, read the task
+    queue and start a dump of the whole instance (CWE-306). The patched state
+    runs the same image in the production environment with a master key,
+    nothing else. Verified benignly by listing the indexes, reading a seeded
+    canary document directly and through a search, writing, reading back and
+    deleting one probe index and starting one dump.
+  vuln_refs: [VS-MISCONF-MEILISEARCH-UNAUTH]
+  cwe: [CWE-306]
+  severity: high
+  class: [misconfig, exposure]
+  tags: [meilisearch, database, search, unauth, missing-authentication, misconfiguration, config-axis, multi-arch]
+  references:
+    - https://www.meilisearch.com/docs/learn/security/basic_security
+    - https://www.meilisearch.com/docs/learn/self_hosted/configure_meilisearch_at_launch
+    - https://www.meilisearch.com/docs/reference/api/overview
+    - https://hub.docker.com/r/getmeili/meilisearch
+    - https://cwe.mitre.org/data/definitions/306.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:meilisearch-unauth"]
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: image
+  image: getmeili/meilisearch:v1.60.2
+  digest: sha256:b157ba34b1b66bd0a9bfe88a67b50bcd75048a33eea23d5b3a421b42de9fcc64
+
+service:
+  ports:
+    - { container: 7700, protocol: http }
+  healthcheck:
+    http: { path: /health, status: 200 }
+    timeout: 120s
+
+states:
+  vulnerable:
+    environment:
+      MEILI_NO_ANALYTICS: "true"
+    overlay:
+      - { src: files/common/vs-seed.sh, dest: /opt/vulnsuite/vs-seed.sh, mode: "0755" }
+      - { src: files/common/vs-settle.sh, dest: /opt/vulnsuite/vs-settle.sh, mode: "0755" }
+    seed:
+      - run: /opt/vulnsuite/vs-seed.sh
+    verify:
+      - http:
+          path: /health
+          status: 200
+          body_matches: '^\{"status":"available"\}\s*$'
+      - http:
+          path: /version
+          status: 200
+          body_matches: '"pkgVersion":"1\.60\.2"'
+      - http:
+          path: /keys
+          status: 401
+          body_matches: '"code":"missing_master_key"'
+      - http:
+          path: /indexes
+          status: 200
+          body_matches: '^\{"results":\[\{"uid":"vsdemo",.*"primaryKey":"id"\}\],"offset":0,"limit":20,"total":1\}\s*$'
+      - http:
+          path: /indexes/vsdemo/documents/1
+          status: 200
+          body_matches: '^\{"id":1,"source":"seed","token":"vs-canary-4e7a1c9b3f52"\}\s*$'
+      - http:
+          method: POST
+          path: /indexes/vsdemo/search
+          headers: { Content-Type: application/json }
+          body: '{"q":"seed"}'
+          status: 200
+          body_matches: '^\{"hits":\[\{"id":1,"source":"seed","token":"vs-canary-4e7a1c9b3f52"\}\],"query":"seed",.*"estimatedTotalHits":1'
+      - http:
+          method: POST
+          path: "/indexes/vsprobe/documents?primaryKey=id"
+          headers: { Content-Type: application/json }
+          body: '[{"id":1,"value":1337}]'
+          status: 202
+          body_matches: '"indexUid":"vsprobe","status":"enqueued","type":"documentAdditionOrUpdate"'
+      - exec:
+          run: /opt/vulnsuite/vs-settle.sh
+          stdout_matches: '^settled'
+          timeout: 90
+      - http:
+          path: /indexes/vsprobe/documents/1
+          status: 200
+          body_matches: '^\{"id":1,"value":1337\}\s*$'
+      - http:
+          method: DELETE
+          path: /indexes/vsprobe
+          status: 202
+          body_matches: '"indexUid":"vsprobe","status":"enqueued","type":"indexDeletion"'
+      - http:
+          method: POST
+          path: /dumps
+          status: 202
+          body_matches: '"indexUid":null,"status":"enqueued","type":"dumpCreation"'
+      - exec:
+          run: /opt/vulnsuite/vs-settle.sh
+          stdout_matches: '^settled'
+          timeout: 90
+      - http:
+          path: "/tasks?types=dumpCreation&statuses=succeeded&limit=1"
+          status: 200
+          body_matches: '"status":"succeeded","type":"dumpCreation",.*"dumpUid":"[0-9]{8}-[0-9]+"'
+      - http:
+          path: /indexes
+          status: 200
+          body_matches: '^\{"results":\[\{"uid":"vsdemo",.*"total":1\}\s*$'
+          body_absent: vsprobe
+  patched:
+    environment:
+      MEILI_NO_ANALYTICS: "true"
+      MEILI_ENV: production
+      MEILI_MASTER_KEY: vs-7Hq2LmX9cTb4RwN6pZd8
+    overlay:
+      - { src: files/common/vs-seed.sh, dest: /opt/vulnsuite/vs-seed.sh, mode: "0755" }
+      - { src: files/common/vs-settle.sh, dest: /opt/vulnsuite/vs-settle.sh, mode: "0755" }
+    seed:
+      - run: /opt/vulnsuite/vs-seed.sh
+    verify:
+      - http:
+          path: /health
+          status: 200
+          body_matches: '^\{"status":"available"\}\s*$'
+      - http:
+          path: /version
+          status: 401
+          body_matches: '"code":"missing_authorization_header","type":"auth"'
+          body_absent: pkgVersion
+      - http:
+          path: /keys
+          status: 401
+          body_matches: '"code":"missing_authorization_header"'
+          body_absent: missing_master_key
+      - http:
+          path: /indexes
+          status: 401
+          body_matches: '"code":"missing_authorization_header"'
+          body_absent: vsdemo
+      - http:
+          path: /indexes/vsdemo/documents/1
+          status: 401
+          body_matches: '"code":"missing_authorization_header"'
+          body_absent: vs-canary-4e7a1c9b3f52
+      - http:
+          method: POST
+          path: /indexes/vsdemo/search
+          headers: { Content-Type: application/json }
+          body: '{"q":"seed"}'
+          status: 401
+          body_matches: '"code":"missing_authorization_header"'
+          body_absent: vs-canary-4e7a1c9b3f52
+      - http:
+          method: POST
+          path: "/indexes/vsprobe/documents?primaryKey=id"
+          headers: { Content-Type: application/json }
+          body: '[{"id":1,"value":1337}]'
+          status: 401
+          body_matches: '"code":"missing_authorization_header"'
+          body_absent: taskUid
+      - http:
+          method: DELETE
+          path: /indexes/vsdemo
+          status: 401
+          body_matches: '"code":"missing_authorization_header"'
+          body_absent: taskUid
+      - http:
+          method: POST
+          path: /dumps
+          status: 401
+          body_matches: '"code":"missing_authorization_header"'
+          body_absent: taskUid
+      - http:
+          path: /tasks
+          status: 401
+          body_matches: '"code":"missing_authorization_header"'
+          body_absent: '"results"'
+      - http:
+          path: /indexes/vsdemo/documents/1
+          headers: { Authorization: "Bearer vs-wrong-key-0000000000" }
+          status: 403
+          body_matches: '"code":"invalid_api_key"'
+          body_absent: vs-canary-4e7a1c9b3f52
+      - http:
+          path: /version
+          headers: { Authorization: "Bearer vs-7Hq2LmX9cTb4RwN6pZd8" }
+          status: 200
+          body_matches: '"pkgVersion":"1\.60\.2"'
+      - http:
+          path: /indexes
+          headers: { Authorization: "Bearer vs-7Hq2LmX9cTb4RwN6pZd8" }
+          status: 200
+          body_matches: '^\{"results":\[\{"uid":"vsdemo",.*"total":1\}\s*$'
+          body_absent: vsprobe
+      - http:
+          path: /indexes/vsdemo/documents/1
+          headers: { Authorization: "Bearer vs-7Hq2LmX9cTb4RwN6pZd8" }
+          status: 200
+          body_matches: '^\{"id":1,"source":"seed","token":"vs-canary-4e7a1c9b3f52"\}\s*$'
+      - http:
+          path: /tasks
+          headers: { Authorization: "Bearer vs-7Hq2LmX9cTb4RwN6pZd8" }
+          status: 200
+          body_matches: '^\{"results":\[\{"uid":0,.*"type":"documentAdditionOrUpdate",.*"total":1,'
+          body_absent: 'vsprobe|dumpCreation|indexDeletion'
+      - http:
+          path: /keys
+          headers: { Authorization: "Bearer vs-7Hq2LmX9cTb4RwN6pZd8" }
+          status: 200
+          body_matches: '"name":"Default Admin API Key"'
