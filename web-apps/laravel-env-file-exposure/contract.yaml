@@ -1,0 +1,87 @@
+apiVersion: vulnsuite/v1
+kind: Target
+metadata:
+  id: laravel-env-file-exposure
+  summary: >-
+    A Laravel application is meant to be served from its public/ directory.
+    Pointing the web server document root at the project root instead serves
+    every project file, so /.env returns APP_KEY and the database and mail
+    credentials (CWE-538), and leaving APP_DEBUG=true on top of that renders
+    the framework's exception page with the failing query, the database name,
+    source code and the stack trace (CWE-489 / CWE-215). Verified by reading
+    canary values back from /.env and from the exception page.
+  vuln_refs: [VS-MISCONF-LARAVEL-ENV]
+  cwe: [CWE-538, CWE-489, CWE-215, CWE-200]
+  severity: high
+  class: [misconfig, exposure]
+  tags: [laravel, php, apache, dotenv, debug, info-disclosure, misconfiguration, config-axis]
+  references:
+    - https://laravel.com/docs/13.x/deployment#server-configuration
+    - https://laravel.com/docs/13.x/configuration#environment-configuration
+    - https://laravel.com/docs/13.x/configuration#debug-mode
+    - https://cwe.mitre.org/data/definitions/538.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:generic-env"]
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: build
+  context: src
+
+service:
+  ports:
+    - { container: 80, protocol: http }
+  healthcheck:
+    tcp: {}
+    timeout: 90s
+
+states:
+  vulnerable:
+    environment:
+      APACHE_DOCUMENT_ROOT: /var/www/html
+      APP_DEBUG: "true"
+    verify:
+      - http:
+          method: GET
+          path: "/public/"
+          status: 200
+          body_matches: "<h1>Order Desk</h1>"
+      - http:
+          method: GET
+          path: "/.env"
+          status: 200
+          body_matches: '(?s)^APP_NAME="Order Desk"\n.*\nAPP_KEY=base64:kBiWsaDGG7QY5p5gtgiUZy/5klbHIeMbcykowLs0x1c=\n.*\nDB_PASSWORD=vs-canary-db-5r8w2k9m3x7q\n.*\nMAIL_PASSWORD=vs-canary-mail-6t1n4b8v2z0h\n'
+      - http:
+          method: GET
+          path: "/public/orders"
+          status: 500
+          body_matches: '(?s)Illuminate\\Database\\QueryException.*Connection refused \(Connection: mysql, Host: 127\.0\.0\.1, Port: 3306, Database: vs_canary_orders_4c81e2, SQL: select \* from `orders`.*routes/web\.php'
+  patched:
+    environment:
+      APACHE_DOCUMENT_ROOT: /var/www/html/public
+      APP_DEBUG: "false"
+    verify:
+      - http:
+          method: GET
+          path: "/"
+          status: 200
+          body_matches: "<h1>Order Desk</h1>"
+      - http:
+          method: GET
+          path: "/.env"
+          status: 404
+          body_matches: "<title>Not Found</title>"
+          body_absent: "APP_KEY|vs-canary"
+      - http:
+          method: GET
+          path: "/orders"
+          status: 500
+          body_matches: "<title>Server Error</title>"
+          body_absent: "vs_canary|QueryException|SQLSTATE|routes/web\\.php"
