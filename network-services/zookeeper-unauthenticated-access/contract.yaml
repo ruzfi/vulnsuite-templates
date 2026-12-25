@@ -1,0 +1,142 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: zookeeper-unauthenticated-access
+  summary: >-
+    Apache ZooKeeper reachable on its client port with no authentication
+    required, the default world:anyone ACLs and every four-letter-word command
+    whitelisted, so any network client can read the server environment and
+    configuration and read, create and delete znodes (CWE-306). The patched
+    state requires SASL authentication for every client session, leaves the
+    four-letter words at the default (srvr only) and turns the AdminServer
+    off. Verified benignly by sending envi, conf and stat, by reading a seeded
+    canary znode and by creating, reading back and deleting one marker znode.
+  vuln_refs: [VS-MISCONF-ZOOKEEPER-UNAUTH]
+  cwe: [CWE-306]
+  severity: high
+  class: [misconfig, exposure]
+  tags: [apache, zookeeper, unauth, missing-authentication, misconfiguration, config-axis, java]
+  references:
+    - https://zookeeper.apache.org/doc/r3.9.4/zookeeperAdmin.html
+    - https://zookeeper.apache.org/doc/r3.9.4/zookeeperProgrammers.html#sc_ZooKeeperAccessControl
+    - https://cwiki.apache.org/confluence/display/ZOOKEEPER/Client-Server+mutual+authentication
+    - https://cwe.mitre.org/data/definitions/306.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:exposed-zookeeper"]
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: image
+  image: zookeeper:3.9.7
+  digest: sha256:0601c90128c8031369f926c6c8e65700434ab2b1bb25718f86636202ca23c5d6
+
+service:
+  ports:
+    - { container: 2181, protocol: tcp }
+  healthcheck:
+    tcp: { port: 2181 }
+    timeout: 90s
+
+states:
+  vulnerable:
+    overlay:
+      - { src: files/vulnerable/zoo.cfg, dest: /conf/zoo.cfg, mode: "0644" }
+      - { src: files/common/vs-zk-probe, dest: /usr/local/bin/vs-zk-probe, mode: "0755" }
+    seed:
+      - run: |
+          set -e
+          zkCli.sh -server 127.0.0.1:2181 create /vs-canary vs-canary-8b27e4d1c6f0 2>&1 | grep -q '^Created /vs-canary'
+    verify:
+      - net:
+          port: 2181
+          timeout: 10
+          steps:
+            - send: "srvr"
+              expect: "^Zookeeper version: 3\\.9\\.7-[\\s\\S]*Mode: standalone\\n"
+      - net:
+          port: 2181
+          timeout: 10
+          steps:
+            - send: "envi"
+              read: 16384
+              expect: "^Environment:\\nzookeeper\\.version=3\\.9\\.7-[^\\n]*\\nhost\\.name=[^\\n]+\\njava\\.version="
+              expect_absent: "not in the whitelist"
+      - net:
+          port: 2181
+          timeout: 10
+          steps:
+            - send: "conf"
+              expect: "^clientPort=2181\\n[\\s\\S]*dataDir=/data/version-2\\n[\\s\\S]*maxClientCnxns=60\\n"
+              expect_absent: "not in the whitelist"
+      - net:
+          port: 2181
+          timeout: 10
+          steps:
+            - send: "stat"
+              expect: "^Zookeeper version: 3\\.9\\.7-[^\\n]*\\nClients:\\n /[0-9a-f.:]+:[0-9]+\\[[0-9]+\\]\\(queued="
+              expect_absent: "not in the whitelist"
+      - exec:
+          run: /usr/local/bin/vs-zk-probe
+          expect_exit: 0
+          timeout: 60
+          stdout_matches: '^client: anonymous\ntarget: non-loopback yes\ncanary: vs-canary-8b27e4d1c6f0\ncreate: Created /vs-probe\nget: 1337\nacl: ''world,''anyone : cdrwa\ndelete: done\nls: \[vs-canary, zookeeper\]\nadminserver: environment served\n$'
+  patched:
+    environment:
+      SERVER_JVMFLAGS: "-Djava.security.auth.login.config=/conf/vs-server-jaas.conf"
+    overlay:
+      - { src: files/patched/zoo.cfg, dest: /conf/zoo.cfg, mode: "0644" }
+      - { src: files/patched/server-jaas.conf, dest: /conf/vs-server-jaas.conf, mode: "0644" }
+      - { src: files/patched/client-jaas.conf, dest: /conf/vs-client-jaas.conf, mode: "0644" }
+      - { src: files/common/vs-zk-probe, dest: /usr/local/bin/vs-zk-probe, mode: "0755" }
+    seed:
+      - run: |
+          set -e
+          export CLIENT_JVMFLAGS="-Djava.security.auth.login.config=/conf/vs-client-jaas.conf -Dzookeeper.fips-mode=false"
+          zkCli.sh -server 127.0.0.1:2181 create /vs-canary vs-canary-8b27e4d1c6f0 2>&1 | grep -q '^Created /vs-canary'
+    verify:
+      - net:
+          port: 2181
+          timeout: 10
+          steps:
+            - send: "srvr"
+              expect: "^Zookeeper version: 3\\.9\\.7-[\\s\\S]*Mode: standalone\\n"
+      - net:
+          port: 2181
+          timeout: 10
+          steps:
+            - send: "envi"
+              read: 16384
+              expect: "^envi is not executed because it is not in the whitelist\\.\\n$"
+              expect_absent: "zookeeper\\.version"
+      - net:
+          port: 2181
+          timeout: 10
+          steps:
+            - send: "conf"
+              expect: "^conf is not executed because it is not in the whitelist\\.\\n$"
+              expect_absent: "clientPort"
+      - net:
+          port: 2181
+          timeout: 10
+          steps:
+            - send: "stat"
+              expect: "^stat is not executed because it is not in the whitelist\\.\\n$"
+              expect_absent: "Clients:"
+      - exec:
+          run: /usr/local/bin/vs-zk-probe
+          expect_exit: 0
+          timeout: 60
+          stdout_matches: '^client: anonymous\ntarget: non-loopback yes\ncanary: Session closed because client failed to authenticate for /vs-canary\ncreate: Session closed because client failed to authenticate for /vs-probe\nget: Session closed because client failed to authenticate for /vs-probe\nacl: Session closed because client failed to authenticate for /vs-probe\ndelete: Session closed because client failed to authenticate for /vs-probe\nls: Session closed because client failed to authenticate for /\nadminserver: not listening\n$'
+      - exec:
+          run: /usr/local/bin/vs-zk-probe /conf/vs-client-jaas.conf
+          expect_exit: 0
+          timeout: 60
+          stdout_matches: '^client: sasl\ntarget: non-loopback yes\ncanary: vs-canary-8b27e4d1c6f0\ncreate: Created /vs-probe\nget: 1337\nacl: ''world,''anyone : cdrwa\ndelete: done\nls: \[vs-canary, zookeeper\]\nadminserver: not listening\n$'
