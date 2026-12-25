@@ -1,0 +1,236 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: weaviate-unauthenticated-access
+  summary: >-
+    Weaviate vector database started with anonymous access enabled
+    (AUTHENTICATION_ANONYMOUS_ACCESS_ENABLED=true, as in the quick-start
+    compose file), so every client that reaches the REST and GraphQL API
+    (8080) reads the schema, the stored objects and the cluster metadata and
+    creates and deletes collections and objects without credentials
+    (CWE-306). The patched state turns anonymous access off and enables API
+    key authentication with one random key, nothing else. Verified benignly
+    by reading the schema and a seeded canary object over REST and GraphQL,
+    and by creating, writing, reading back and deleting one probe collection.
+  vuln_refs: [VS-MISCONF-WEAVIATE-UNAUTH]
+  cwe: [CWE-306]
+  severity: high
+  class: [misconfig, exposure]
+  tags: [weaviate, database, vector-database, graphql, ai, unauth, missing-authentication, misconfiguration, config-axis, multi-arch]
+  references:
+    - https://docs.weaviate.io/deploy/configuration/authentication
+    - https://docs.weaviate.io/deploy/configuration/env-vars
+    - https://docs.weaviate.io/deploy/installation-guides/docker-installation
+    - https://docs.weaviate.io/weaviate/api/rest
+    - https://hub.docker.com/r/semitechnologies/weaviate
+    - https://cwe.mitre.org/data/definitions/306.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: custom-only
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: image
+  image: semitechnologies/weaviate:1.41.3
+  digest: sha256:e300d41faf1cff599b567b3120c658a5bb7edc7eef8334951316cafb2ae814c2
+
+service:
+  ports:
+    - { container: 8080, protocol: http }
+  environment:
+    PERSISTENCE_DATA_PATH: /var/lib/weaviate
+    DEFAULT_VECTORIZER_MODULE: none
+    CLUSTER_HOSTNAME: node1
+    DISABLE_TELEMETRY: "true"
+  healthcheck:
+    http: { path: /v1/.well-known/ready, status: 200 }
+    timeout: 120s
+
+states:
+  vulnerable:
+    environment:
+      AUTHENTICATION_ANONYMOUS_ACCESS_ENABLED: "true"
+    overlay:
+      - { src: files/common/vs-seed.sh, dest: /opt/vulnsuite/vs-seed.sh, mode: "0755" }
+    seed:
+      - run: /opt/vulnsuite/vs-seed.sh
+    verify:
+      - http:
+          path: /v1/meta
+          status: 200
+          header_absent: [WWW-Authenticate]
+          body_matches: '"hostname":"http://\[::\]:8080",.*"version":"1\.41\.3"\}\s*$'
+      - http:
+          path: /v1/nodes
+          status: 200
+          body_matches: '"name":"node1",.*"status":"HEALTHY","version":"1\.41\.3"'
+      - http:
+          path: /v1/schema
+          status: 200
+          body_matches: '^\{"classes":\[\{"class":"VsCanary",'
+          body_absent: VsProbe
+      - http:
+          path: /v1/objects/VsCanary/5a1c0e2f-7b3d-4c68-9e14-2f8a6d0b9c31
+          status: 200
+          body_matches: '"id":"5a1c0e2f-7b3d-4c68-9e14-2f8a6d0b9c31",.*"properties":\{"source":"seed","token":"vs-canary-8d2f5b7e1a94"\}'
+      - http:
+          method: POST
+          path: /v1/graphql
+          headers: { Content-Type: application/json }
+          body: '{"query":"{ Get { VsCanary { source token } } }"}'
+          status: 200
+          body_matches: '^\{"data":\{"Get":\{"VsCanary":\[\{"source":"seed","token":"vs-canary-8d2f5b7e1a94"\}\]\}\}\}\s*$'
+      - http:
+          method: POST
+          path: /v1/schema
+          headers: { Content-Type: application/json }
+          body: '{"class":"VsProbe","vectorizer":"none","properties":[{"name":"value","dataType":["int"]}]}'
+          status: 200
+          body_matches: '^\{"class":"VsProbe",'
+      - http:
+          method: POST
+          path: /v1/objects
+          headers: { Content-Type: application/json }
+          body: '{"class":"VsProbe","id":"0b7e4d19-3c52-4a86-8f20-6d1e9a3c5b47","properties":{"value":1337}}'
+          status: 200
+          body_matches: '"id":"0b7e4d19-3c52-4a86-8f20-6d1e9a3c5b47",.*"properties":\{"value":1337\}'
+      - http:
+          method: POST
+          path: /v1/graphql
+          headers: { Content-Type: application/json }
+          body: '{"query":"{ Aggregate { VsProbe { meta { count } value { sum } } } }"}'
+          status: 200
+          body_matches: '^\{"data":\{"Aggregate":\{"VsProbe":\[\{"meta":\{"count":1\},"value":\{"sum":1337\}\}\]\}\}\}\s*$'
+      - http:
+          method: DELETE
+          path: /v1/objects/VsProbe/0b7e4d19-3c52-4a86-8f20-6d1e9a3c5b47
+          status: 204
+          body_matches: '^\s*$'
+      - http:
+          path: /v1/objects/VsProbe/0b7e4d19-3c52-4a86-8f20-6d1e9a3c5b47
+          status: 404
+          body_absent: "1337"
+      - http:
+          method: DELETE
+          path: /v1/schema/VsProbe
+          status: 200
+          body_matches: '^\s*$'
+      - http:
+          path: /v1/schema
+          status: 200
+          body_matches: '^\{"classes":\[\{"class":"VsCanary",'
+          body_absent: VsProbe
+      - http:
+          method: POST
+          path: /v1/graphql
+          headers: { Content-Type: application/json }
+          body: '{"query":"{ Aggregate { VsCanary { meta { count } } } }"}'
+          status: 200
+          body_matches: '^\{"data":\{"Aggregate":\{"VsCanary":\[\{"meta":\{"count":1\}\}\]\}\}\}\s*$'
+  patched:
+    environment:
+      AUTHENTICATION_ANONYMOUS_ACCESS_ENABLED: "false"
+      AUTHENTICATION_APIKEY_ENABLED: "true"
+      AUTHENTICATION_APIKEY_ALLOWED_KEYS: vs-VWUbB3JvRYnrF7fHbekkicTE7iU3KgDO
+      AUTHENTICATION_APIKEY_USERS: vs-admin
+    overlay:
+      - { src: files/common/vs-seed.sh, dest: /opt/vulnsuite/vs-seed.sh, mode: "0755" }
+    seed:
+      - run: /opt/vulnsuite/vs-seed.sh vs-VWUbB3JvRYnrF7fHbekkicTE7iU3KgDO
+    verify:
+      - http:
+          path: /v1/meta
+          status: 401
+          body_matches: '^\{"code":401,"message": "anonymous access not enabled\. Please authenticate through one of the available methods: \[API-keys\]" \}\s*$'
+          body_absent: '"version"'
+      - http:
+          path: /v1/nodes
+          status: 401
+          body_matches: 'anonymous access not enabled'
+          body_absent: HEALTHY
+      - http:
+          path: /v1/schema
+          status: 401
+          body_matches: 'anonymous access not enabled'
+          body_absent: VsCanary
+      - http:
+          path: /v1/objects/VsCanary/5a1c0e2f-7b3d-4c68-9e14-2f8a6d0b9c31
+          status: 401
+          body_matches: 'anonymous access not enabled'
+          body_absent: vs-canary-8d2f5b7e1a94
+      - http:
+          method: POST
+          path: /v1/graphql
+          headers: { Content-Type: application/json }
+          body: '{"query":"{ Get { VsCanary { source token } } }"}'
+          status: 401
+          body_matches: 'anonymous access not enabled'
+          body_absent: vs-canary-8d2f5b7e1a94
+      - http:
+          method: POST
+          path: /v1/schema
+          headers: { Content-Type: application/json }
+          body: '{"class":"VsProbe","vectorizer":"none","properties":[{"name":"value","dataType":["int"]}]}'
+          status: 401
+          body_matches: 'anonymous access not enabled'
+          body_absent: '"class"'
+      - http:
+          method: POST
+          path: /v1/objects
+          headers: { Content-Type: application/json }
+          body: '{"class":"VsCanary","id":"0b7e4d19-3c52-4a86-8f20-6d1e9a3c5b47","properties":{"source":"probe","token":"vs-probe"}}'
+          status: 401
+          body_matches: 'anonymous access not enabled'
+          body_absent: '"properties"'
+      - http:
+          method: DELETE
+          path: /v1/objects/VsCanary/0b7e4d19-3c52-4a86-8f20-6d1e9a3c5b47
+          status: 401
+          body_matches: 'anonymous access not enabled'
+      - http:
+          path: /v1/schema
+          headers: { Authorization: "Bearer vs-wrong-key" }
+          status: 401
+          body_matches: '^\{"code":401,"message":"unauthorized: invalid api key"\}\s*$'
+          body_absent: VsCanary
+      - http:
+          path: /v1/users/own-info
+          headers: { Authorization: "Bearer vs-VWUbB3JvRYnrF7fHbekkicTE7iU3KgDO" }
+          status: 200
+          body_matches: '"username":"vs-admin"'
+      - http:
+          path: /v1/meta
+          headers: { Authorization: "Bearer vs-VWUbB3JvRYnrF7fHbekkicTE7iU3KgDO" }
+          status: 200
+          body_matches: '"hostname":"http://\[::\]:8080",.*"version":"1\.41\.3"\}\s*$'
+      - http:
+          path: /v1/schema
+          headers: { Authorization: "Bearer vs-VWUbB3JvRYnrF7fHbekkicTE7iU3KgDO" }
+          status: 200
+          body_matches: '^\{"classes":\[\{"class":"VsCanary",'
+          body_absent: VsProbe
+      - http:
+          path: /v1/objects/VsCanary/5a1c0e2f-7b3d-4c68-9e14-2f8a6d0b9c31
+          headers: { Authorization: "Bearer vs-VWUbB3JvRYnrF7fHbekkicTE7iU3KgDO" }
+          status: 200
+          body_matches: '"id":"5a1c0e2f-7b3d-4c68-9e14-2f8a6d0b9c31",.*"properties":\{"source":"seed","token":"vs-canary-8d2f5b7e1a94"\}'
+      - http:
+          method: POST
+          path: /v1/graphql
+          headers: { Content-Type: application/json, Authorization: "Bearer vs-VWUbB3JvRYnrF7fHbekkicTE7iU3KgDO" }
+          body: '{"query":"{ Get { VsCanary { source token } } }"}'
+          status: 200
+          body_matches: '^\{"data":\{"Get":\{"VsCanary":\[\{"source":"seed","token":"vs-canary-8d2f5b7e1a94"\}\]\}\}\}\s*$'
+      - http:
+          method: POST
+          path: /v1/graphql
+          headers: { Content-Type: application/json, Authorization: "Bearer vs-VWUbB3JvRYnrF7fHbekkicTE7iU3KgDO" }
+          body: '{"query":"{ Aggregate { VsCanary { meta { count } } } }"}'
+          status: 200
+          body_matches: '^\{"data":\{"Aggregate":\{"VsCanary":\[\{"meta":\{"count":1\}\}\]\}\}\}\s*$'
