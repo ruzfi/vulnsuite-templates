@@ -1,0 +1,104 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: jenkins-script-console-unauthenticated-access
+  summary: >-
+    A Jenkins controller with security turned off (no security realm and the
+    "Anyone can do anything" authorization strategy): every network client
+    holds Overall/Administer, so the Groovy script console at /script and
+    /scriptText runs arbitrary code in the controller JVM without credentials
+    (CWE-306). The patched state enables Jenkins' own user database with one
+    administrator and "Logged-in users can do anything" with anonymous read
+    off. Verified benignly by posting one Groovy expression that prints an
+    arithmetic result, the JVM user and the Jenkins version.
+  vuln_refs: [VS-MISCONF-JENKINS-SCRIPT-CONSOLE-NOAUTH]
+  cwe: [CWE-306]
+  severity: critical
+  class: [misconfig]
+  tags: [jenkins, groovy, script-console, unauth, rce, misconfiguration, config-axis]
+  references:
+    - https://www.jenkins.io/doc/book/managing/script-console/
+    - https://www.jenkins.io/doc/book/security/managing-security/
+    - https://www.jenkins.io/doc/book/security/access-control/
+    - https://www.jenkins.io/doc/book/security/csrf-protection/
+    - https://cwe.mitre.org/data/definitions/306.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:jenkins-script", "nuclei:unauthenticated-jenkins", "nuclei:jenkins-api-panel"]
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: image
+  image: jenkins/jenkins:2.580.3-lts-jdk21
+  digest: sha256:161ec15b027ea80911256552191034bf2aaede1aa39dd06ca1fef60d9b585be5
+
+service:
+  ports:
+    - { container: 8080, protocol: http }
+  environment:
+    JAVA_OPTS: "-Djenkins.install.runSetupWizard=false"
+  healthcheck:
+    http: { path: /whoAmI/api/json, status: 200 }
+    timeout: 180s
+
+states:
+  vulnerable:
+    overlay:
+      - { src: files/vulnerable/security.groovy, dest: /usr/share/jenkins/ref/init.groovy.d/vulnsuite-security.groovy }
+      - { src: files/common/vs-jenkins-probe, dest: /usr/local/bin/vs-jenkins-probe, mode: "0755" }
+    verify:
+      - http:
+          method: GET
+          path: /scriptText
+          status: 200
+          header_matches: { Content-Type: '^text/plain' }
+          header_absent: [X-Required-Permission, X-You-Are-Authenticated-As]
+      - exec:
+          run: /usr/local/bin/vs-jenkins-probe
+          expect_exit: 0
+          timeout: 120
+          stdout_matches: '^client: anonymous\ntarget: non-loopback yes\nwhoami: 200 name=anonymous\ncrumb: 200 held from /whoAmI/\ncrumb-issuer: 200 same crumb\nscript-console: 200 1 script form\nscript-text-no-crumb: 403 no valid crumb\nscript-text: 200 output=vs-jenkins-1337 by jenkins on 2\.580\.3\n$'
+  patched:
+    overlay:
+      - { src: files/patched/security.groovy, dest: /usr/share/jenkins/ref/init.groovy.d/vulnsuite-security.groovy }
+      - { src: files/common/vs-jenkins-probe, dest: /usr/local/bin/vs-jenkins-probe, mode: "0755" }
+    verify:
+      - http:
+          method: GET
+          path: /scriptText
+          status: 403
+          header_matches:
+            X-Jenkins: '^2\.580\.3$'
+            X-You-Are-Authenticated-As: '^anonymous$'
+            X-Required-Permission: '^hudson\.model\.Hudson\.Read$'
+          body_matches: '/login\?from=%2FscriptText'
+      - http:
+          method: GET
+          path: /scriptText
+          headers: { Authorization: "Basic dnNhZG1pbjp2cy13cm9uZw==" }
+          status: 401
+          header_absent: [X-Jenkins]
+      - http:
+          method: GET
+          path: /scriptText
+          headers: { Authorization: "Basic dnNhZG1pbjpWcy1KZW5raW5zLTRlN2ExYzkzZDA2YjU4ZjI=" }
+          status: 200
+          header_matches: { Content-Type: '^text/plain' }
+          header_absent: [X-Required-Permission, X-You-Are-Authenticated-As]
+      - exec:
+          run: /usr/local/bin/vs-jenkins-probe
+          expect_exit: 0
+          timeout: 120
+          stdout_matches: '^client: anonymous\ntarget: non-loopback yes\nwhoami: 200 name=anonymous\ncrumb: 200 held from /whoAmI/\ncrumb-issuer: 403 authenticated-as=anonymous required=hudson\.model\.Hudson\.Read\nscript-console: 403 authenticated-as=anonymous required=hudson\.model\.Hudson\.Read\nscript-text-no-crumb: 403 no valid crumb\nscript-text: 403 authenticated-as=anonymous required=hudson\.model\.Hudson\.Read\n$'
+      - exec:
+          run: /usr/local/bin/vs-jenkins-probe --user vsadmin --password Vs-Jenkins-4e7a1c93d06b58f2
+          expect_exit: 0
+          timeout: 120
+          stdout_matches: '^client: vsadmin\ntarget: non-loopback yes\nwhoami: 200 name=vsadmin\ncrumb: 200 held from /whoAmI/\ncrumb-issuer: 200 same crumb\nscript-console: 200 1 script form\nscript-text-no-crumb: 403 no valid crumb\nscript-text: 200 output=vs-jenkins-1337 by jenkins on 2\.580\.3\n$'

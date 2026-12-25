@@ -1,0 +1,88 @@
+#!/bin/sh
+# Usage: vs-jenkins-probe [--user NAME --password PASSWORD]
+# Talks to Jenkins on the container's non-loopback address as a network
+# client would. Fetches a CSRF crumb, asks for the script console page and
+# posts one Groovy expression to /scriptText. The expression only prints an
+# arithmetic result, the JVM user and the Jenkins version.
+set -u
+USERNAME=""
+PASSWORD=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --user) USERNAME="$2"; shift 2 ;;
+    --password) PASSWORD="$2"; shift 2 ;;
+    *) echo "usage: vs-jenkins-probe [--user NAME --password PASSWORD]" >&2; exit 2 ;;
+  esac
+done
+
+W=$(mktemp -d /tmp/vs-jenkins-probe.XXXXXX)
+trap 'rm -rf "$W"' EXIT
+IP=$(hostname -i | awk '{print $1}')
+BASE="http://$IP:8080"
+SCRIPT='println("vs-jenkins-" + (7 * 191) + " by " + System.getProperty("user.name") + " on " + jenkins.model.Jenkins.VERSION)'
+
+req() {
+  out="$1"; shift
+  if [ -n "$USERNAME" ]; then
+    curl -sS -m 20 -b "$W/jar" -c "$W/jar" -u "$USERNAME:$PASSWORD" -D "$W/$out.h" -o "$W/$out.b" -w '%{http_code}' "$@"
+  else
+    curl -sS -m 20 -b "$W/jar" -c "$W/jar" -D "$W/$out.h" -o "$W/$out.b" -w '%{http_code}' "$@"
+  fi
+}
+header() {
+  tr -d '\r' < "$W/$1.h" | awk -v n="$2" 'BEGIN{n=tolower(n)":"} tolower($1)==n {sub(/^[^:]*: */,""); print; exit}'
+}
+denied() {
+  echo "$2: $3 authenticated-as=$(header "$1" X-You-Are-Authenticated-As) required=$(header "$1" X-Required-Permission)"
+}
+
+if [ -n "$USERNAME" ]; then echo "client: $USERNAME"; else echo "client: anonymous"; fi
+case "$IP" in
+  127.*|"") echo "target: non-loopback no" ;;
+  *) echo "target: non-loopback yes" ;;
+esac
+
+code=$(req who "$BASE/whoAmI/api/json")
+echo "whoami: $code name=$(sed -n 's/.*"name":"\([^"]*\)".*/\1/p' "$W/who.b")"
+
+code=$(req page "$BASE/whoAmI/")
+CRUMB=$(sed -n 's/.*data-crumb-value="\([0-9a-f]*\)".*/\1/p' "$W/page.b" | head -n 1)
+if [ "$code" = 200 ] && [ -n "$CRUMB" ]; then
+  echo "crumb: 200 held from /whoAmI/"
+else
+  echo "crumb: $code none"
+fi
+
+code=$(req issuer "$BASE/crumbIssuer/api/json")
+if [ "$code" = 200 ] && grep -q "\"crumb\":\"$CRUMB\"" "$W/issuer.b"; then
+  echo "crumb-issuer: 200 same crumb"
+elif [ "$code" = 403 ]; then
+  denied issuer crumb-issuer 403
+else
+  echo "crumb-issuer: $code unexpected"
+fi
+
+code=$(req console "$BASE/script")
+if [ "$code" = 200 ]; then
+  echo "script-console: 200 $(grep -c '<textarea[^>]*name="script"' "$W/console.b") script form"
+elif [ "$code" = 403 ]; then
+  denied console script-console 403
+else
+  echo "script-console: $code unexpected"
+fi
+
+code=$(req nocrumb --data-urlencode "script=$SCRIPT" "$BASE/scriptText")
+if grep -q 'No valid crumb was included' "$W/nocrumb.b"; then
+  echo "script-text-no-crumb: $code no valid crumb"
+else
+  echo "script-text-no-crumb: $code $(head -c 80 "$W/nocrumb.b" | tr -d '\r\n')"
+fi
+
+code=$(req run -H "Jenkins-Crumb: $CRUMB" --data-urlencode "script=$SCRIPT" "$BASE/scriptText")
+if [ "$code" = 200 ]; then
+  echo "script-text: 200 output=$(tr -d '\r' < "$W/run.b" | head -n 1)"
+elif [ "$code" = 403 ] && [ -n "$(header run X-Required-Permission)" ]; then
+  denied run script-text 403
+else
+  echo "script-text: $code $(head -c 80 "$W/run.b" | tr -d '\r\n')"
+fi
