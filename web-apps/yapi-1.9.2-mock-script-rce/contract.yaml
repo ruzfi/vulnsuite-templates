@@ -1,0 +1,73 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: yapi-1.9.2-mock-script-rce
+  summary: >-
+    YApi lets anyone register an account by default, and every account can
+    create a project and attach an "advanced mock" script to one of its
+    interfaces. The server runs that script in a Node vm context when the
+    mock URL is requested. A vm context is not a sandbox: the script reaches
+    the host Function constructor through this.constructor.constructor,
+    obtains process and runs operating system commands as the YApi user.
+    A remote client without prior credentials gets code execution with
+    seven requests.
+  vuln_refs: [VS-VULN-YAPI-MOCK-SCRIPT-RCE]
+  cwe: [CWE-94]
+  severity: critical
+  class: [vuln]
+  tags: [yapi, nodejs, mongodb, vm-escape, rce, open-registration, needs-db]
+  references:
+    - https://github.com/YMFE/yapi/issues/2099
+    - https://github.com/YMFE/yapi/issues/2233
+    - https://github.com/YMFE/yapi/commit/37f7e55a07ca1c236cff6b0f0b00e6ec5063c58e
+    - https://github.com/YMFE/yapi/releases/tag/v1.9.3
+    - https://www.npmjs.com/package/yapi-vendor/v/1.10.1
+    - https://github.com/vulhub/vulhub/tree/master/yapi/unacc
+  maintainer: ruzfi
+  added: "2026-12-25"
+  disclosed: "2021-01-27"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:yapi-rce"]
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: build
+  context: src
+  dockerfile: Dockerfile
+
+service:
+  ports:
+    - { container: 3000, protocol: http }
+  sidecars:
+    - name: mongo
+      image: mongo:4.0.28
+      digest: sha256:4ca81c89ad08f4cfa9906005126112bffe8fb363800466ef5e50f6238f6f6af1
+      command: ["mongod", "--bind_ip_all", "--wiredTigerCacheSizeGB", "0.25"]
+  healthcheck:
+    http: { path: /api/user/status, status: 200 }
+    timeout: 180s
+
+states:
+  vulnerable:
+    verify:
+      - exec:
+          run: /usr/local/bin/vs-yapi-probe
+          expect_exit: 0
+          stdout_matches: '^status: up\nregister: open, role member\nproject: created\ninterface: created\ncontrol: mock script ran\nscript: stored\nmock: vs-yapi-1337 as 1000 node in /yapi/vendors/server/app\.js\ncleanup: project deleted, group deleted, user deleted\n$'
+          timeout: 120
+  patched:
+    overlay:
+      - { src: files/patched/package.json, dest: package.json }
+      - { src: files/patched/package-lock.json, dest: package-lock.json }
+    verify:
+      - exec:
+          run: /usr/local/bin/vs-yapi-probe
+          expect_exit: 0
+          stdout_matches: '^status: up\nregister: open, role member\nproject: created\ninterface: created\ncontrol: mock script not run, sandbox worker setup refused\nscript: stored\nmock: no marker, sandbox worker setup refused\ncleanup: project deleted, group deleted, user deleted\n$'
+          timeout: 120
