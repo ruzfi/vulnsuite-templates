@@ -1,0 +1,72 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: squid-open-proxy
+  summary: >-
+    A Squid forward proxy whose access list ends in "http_access allow all"
+    relays requests for any client that can reach its port, so an
+    unauthenticated client asks the proxy for a URL on a network only the
+    proxy can reach and gets the internal service's answer back. Verified
+    benignly by fetching a canary document from an internal-only web server
+    through the proxy.
+  vuln_refs: [VS-MISCONF-SQUID-OPEN-PROXY]
+  cwe: [CWE-441, CWE-306]
+  severity: high
+  class: [misconfig]
+  tags: [squid, proxy, forward-proxy, open-proxy, http, unauth, internal-access, misconfiguration, config-axis]
+  references:
+    - https://www.squid-cache.org/Doc/config/http_access/
+    - https://www.squid-cache.org/Doc/config/auth_param/
+    - https://wiki.squid-cache.org/SquidFaq/SecurityPitfalls
+    - https://cwe.mitre.org/data/definitions/441.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: custom-only
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: image
+  image: ubuntu/squid:6.6-24.04_edge
+  digest: sha256:d9c34c5ab74c6dd41cf1070d9b4221aac072e67e983527ca2d41512958f77506
+
+service:
+  ports:
+    - { container: 3128, protocol: http }
+  healthcheck:
+    tcp: { port: 3128 }
+    timeout: 60s
+  sidecars:
+    - name: intranet
+      build: { context: sidecars/intranet }
+
+states:
+  vulnerable:
+    overlay:
+      - { src: files/vulnerable/debian.conf, dest: /etc/squid/conf.d/debian.conf, mode: "0644" }
+    verify:
+      - http:
+          raw_path: "http://intranet/payroll.txt"
+          status: 200
+          body_matches: "vs-intranet-7d2e9b41 internal payroll export"
+          header_absent: [Proxy-Authenticate]
+  patched:
+    overlay:
+      - { src: files/patched/debian.conf, dest: /etc/squid/conf.d/debian.conf, mode: "0644" }
+      - { src: files/patched/passwd, dest: /etc/squid/passwd, mode: "0644" }
+    verify:
+      - http:
+          raw_path: "http://intranet/payroll.txt"
+          status: 407
+          body_absent: "vs-intranet-7d2e9b41"
+          header_matches: { Proxy-Authenticate: '^Basic realm="vs-proxy"' }
+      - http:
+          raw_path: "http://intranet/payroll.txt"
+          headers: { Proxy-Authorization: "Basic dnNwcm94eTp2cy1Qcm94eS0zZjlhNzE=" }
+          status: 200
+          body_matches: "vs-intranet-7d2e9b41 internal payroll export"
