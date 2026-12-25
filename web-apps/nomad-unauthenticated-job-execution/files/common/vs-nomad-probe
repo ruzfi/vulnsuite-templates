@@ -1,0 +1,61 @@
+#!/bin/sh
+# Follows up on the batch job the verify probes submit over the HTTP API
+# (vs-nomad-probe, one raw_exec task that prints a marker line): reports
+# whether the job exists, waits for its allocation, reads the marker from the
+# task's stdout through the allocation logs API, then stops and purges the job
+# and garbage-collects what it left. Talks to the agent on the container's
+# non-loopback address. With a token as the first argument every request
+# carries it; without one every request is anonymous.
+set -u
+token="${1:-}"
+job=vs-nomad-probe
+ip="$(hostname -i | awk '{print $1}')"
+api="http://$ip:4646/v1"
+export NOMAD_ADDR="http://$ip:4646"
+unset NOMAD_TOKEN
+[ -z "$token" ] || export NOMAD_TOKEN="$token"
+
+case "$ip" in 127.*|"") echo "target: non-loopback no" ;; *) echo "target: non-loopback yes" ;; esac
+if [ -n "$token" ]; then echo "client: token"; else echo "client: anonymous"; fi
+
+get() {
+  if [ -n "$token" ]; then
+    wget -q -T 5 -O - --header "X-Nomad-Token: $token" "$1"
+  else
+    wget -q -T 5 -O - "$1"
+  fi
+}
+code() {
+  if [ -n "$token" ]; then
+    out="$(wget -S -T 5 -O /dev/null --header "X-Nomad-Token: $token" "$1" 2>&1)"
+  else
+    out="$(wget -S -T 5 -O /dev/null "$1" 2>&1)"
+  fi
+  echo "$out" | sed -n 's#^ *HTTP/[0-9.]* \([0-9][0-9][0-9]\).*#\1#p' | head -n 1
+}
+
+found="$(code "$api/job/$job")"
+echo "job: $found"
+
+n=0; allocs=""; status=""
+while [ "$found" = "200" ] && [ "$n" -lt 30 ]; do
+  allocs="$(get "$api/job/$job/allocations" 2>/dev/null)"
+  status="$(echo "$allocs" | grep -o '"ClientStatus":"[a-z]*"' | head -n 1 | sed -e 's/.*:"//' -e 's/"$//')"
+  case "$status" in complete|failed|lost) break ;; esac
+  n=$((n + 1)); sleep 1
+done
+alloc="$(echo "$allocs" | grep -o '"ID":"[0-9a-f-]\{36\}"' | head -n 1 | sed -e 's/.*:"//' -e 's/"$//')"
+echo "allocation: ${status:-none}"
+
+if [ -n "$alloc" ]; then
+  echo "marker: $(get "$api/client/fs/logs/$alloc?task=marker&type=stdout&plain=true" 2>/dev/null)"
+else
+  echo "marker: absent"
+fi
+
+if nomad job stop -purge -detach "$job" >/dev/null 2>&1; then echo "purge: ok"; else echo "purge: refused"; fi
+if nomad system gc >/dev/null 2>&1; then echo "gc: ok"; else echo "gc: refused"; fi
+sleep 2
+echo "job after purge: $(code "$api/job/$job")"
+left="$(get "$api/jobs" 2>/dev/null | grep -c '"ID":"vs-')"
+echo "jobs left: $left"
