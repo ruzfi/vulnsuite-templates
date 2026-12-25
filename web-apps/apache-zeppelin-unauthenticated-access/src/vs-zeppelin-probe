@@ -1,0 +1,177 @@
+#!/bin/bash
+# Verify probe for apache-zeppelin-unauthenticated-access.
+#
+# Uses the Zeppelin REST API on the container's non-loopback address as a
+# remote client would: creates a note, adds one %sh paragraph that echoes a
+# marker, runs it, then restarts the sh interpreter (which ends its process)
+# and deletes the note. Without arguments it sends no credentials; with
+# --user and --password it logs in through /api/login first.
+#
+# Every step prints one line. A refused step prints the refusal and the probe
+# skips the steps that depend on it. Exit status is 0 unless the probe itself
+# could not run.
+
+set -u
+
+LOGIN_USER=""
+LOGIN_PASSWORD=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --user) LOGIN_USER="$2"; shift 2 ;;
+    --password) LOGIN_PASSWORD="$2"; shift 2 ;;
+    *) echo "usage: vs-zeppelin-probe [--user NAME --password PASSWORD]" >&2; exit 2 ;;
+  esac
+done
+
+ADDR="$(hostname -i | awk '{print $1}')"
+BASE="http://$ADDR:8080"
+TMP="$(mktemp -d /tmp/vs-zeppelin-probe.XXXXXX)"
+trap 'rm -f "$TMP/body" "$TMP/cookies"; rmdir "$TMP"' EXIT
+JAR="$TMP/cookies"
+CODE=""
+REDIRECT=""
+BODY=""
+
+request() {
+  local method="$1" path="$2" out
+  shift 2
+  out="$(curl -s -o "$TMP/body" -w '%{http_code} %{redirect_url}' --max-time 120 \
+    -X "$method" -b "$JAR" -c "$JAR" "$@" "$BASE$path")" || { echo "probe: no answer from $method $path" >&2; exit 1; }
+  CODE="${out%% *}"
+  REDIRECT="${out#* }"
+  REDIRECT="${REDIRECT#"$BASE"}"
+  REDIRECT="${REDIRECT%%;*}"
+  BODY="$(cat "$TMP/body")"
+}
+
+json() {
+  request "$1" "$2" -H 'Content-Type: application/json' --data "$3"
+}
+
+refusal() {
+  if [ -n "$REDIRECT" ]; then
+    echo "$CODE location=$REDIRECT"
+  else
+    echo "$CODE"
+  fi
+}
+
+body_string() {
+  printf '%s' "$BODY" | sed -n 's/.*"body":"\([A-Za-z0-9_-]*\)".*/\1/p'
+}
+
+principal() {
+  printf '%s' "$BODY" | sed -n 's/.*"principal":"\([^"]*\)".*/\1/p'
+}
+
+note_count() {
+  printf '%s' "$BODY" | grep -o '"id":"' | wc -l | tr -d ' '
+}
+
+interpreter_processes() {
+  local n=0 p
+  for p in /proc/[0-9]*; do
+    if tr '\0' ' ' < "$p/cmdline" 2>/dev/null | grep -q 'RemoteInterpreterServer'; then
+      n=$((n + 1))
+    fi
+  done
+  echo "$n"
+}
+
+if [ -n "$LOGIN_USER" ]; then
+  echo "client: login"
+else
+  echo "client: anonymous"
+fi
+case "$ADDR" in
+  127.*|"") echo "target: non-loopback no" ;;
+  *) echo "target: non-loopback yes" ;;
+esac
+
+if [ -n "$LOGIN_USER" ]; then
+  request POST /api/login --data-urlencode "userName=$LOGIN_USER" --data-urlencode "password=$LOGIN_PASSWORD"
+  if [ "$CODE" = 200 ]; then
+    echo "login: 200 principal=$(principal)"
+  else
+    echo "login: $(refusal)"
+  fi
+fi
+
+request GET /api/security/ticket
+if [ "$CODE" = 200 ]; then
+  echo "ticket: 200 principal=$(principal)"
+else
+  echo "ticket: $(refusal)"
+fi
+
+PROCS_BEFORE="$(interpreter_processes)"
+NOTES_BEFORE=""
+request GET /api/notebook
+if [ "$CODE" = 200 ]; then
+  NOTES_BEFORE="$(note_count)"
+  echo "notes-before: 200 listed"
+else
+  echo "notes-before: $(refusal)"
+fi
+
+NOTE=""
+json POST /api/notebook "{\"name\":\"vs-probe-$$-$RANDOM\"}"
+if [ "$CODE" = 200 ]; then
+  NOTE="$(body_string)"
+  echo "note-create: 200 created"
+else
+  echo "note-create: $(refusal)"
+fi
+
+if [ -n "$NOTE" ]; then
+  PARAGRAPH=""
+  json POST "/api/notebook/$NOTE/paragraph" \
+    '{"title":"vs-probe","text":"%sh\necho \"vs-zeppelin-$((7 * 191)) by $(id -un)\""}'
+  if [ "$CODE" = 200 ]; then
+    PARAGRAPH="$(body_string)"
+    echo "paragraph-create: 200 created"
+  else
+    echo "paragraph-create: $(refusal)"
+  fi
+
+  if [ -n "$PARAGRAPH" ]; then
+    request POST "/api/notebook/run/$NOTE/$PARAGRAPH"
+    if [ "$CODE" = 200 ]; then
+      echo "run: 200 $(printf '%s' "$BODY" | sed -n 's/.*"code":"\([A-Z]*\)".*/\1/p')"
+      echo "output: $(printf '%s' "$BODY" | sed -n 's/.*"type":"TEXT","data":"\([^"\\]*\).*/\1/p')"
+    else
+      echo "run: $(refusal)"
+    fi
+    if [ "$(interpreter_processes)" -gt "$PROCS_BEFORE" ]; then
+      echo "interpreter-process: spawned"
+    else
+      echo "interpreter-process: none spawned"
+    fi
+    json PUT /api/interpreter/setting/restart/sh "{\"noteId\":\"$NOTE\"}"
+    echo "interpreter-restart: $CODE"
+  fi
+
+  request DELETE "/api/notebook/$NOTE"
+  echo "note-delete: $CODE"
+
+  request GET /api/notebook
+  if [ "$CODE" = 200 ] && [ "$(note_count)" = "$NOTES_BEFORE" ]; then
+    echo "notes-after: same as before"
+  else
+    echo "notes-after: $CODE differs"
+  fi
+else
+  echo "interpreter-process: none spawned"
+fi
+
+for _ in $(seq 1 20); do
+  [ "$(interpreter_processes)" -le "$PROCS_BEFORE" ] && break
+  sleep 1
+done
+if [ "$(interpreter_processes)" -gt "$PROCS_BEFORE" ]; then
+  echo "cleanup: interpreter process left"
+elif [ "$PROCS_BEFORE" = 0 ]; then
+  echo "cleanup: no interpreter process"
+else
+  echo "cleanup: interpreter processes as before"
+fi
