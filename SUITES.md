@@ -19,32 +19,66 @@ misconfig-sweep — every misconfiguration-class target in the corpus. A single 
 
 Selectors: `-class misconfig`
 
-Members: **22** default, **22** with `-variants`.
+Members: **56** default, **56** with `-variants`.
 
 | Target | Category | Via | Default |
 | --- | --- | --- | --- |
+| `apache-couchdb-unauthenticated-access` | databases | -class misconfig | ✓ |
+| `clickhouse-unauthenticated-access` | databases | -class misconfig | ✓ |
 | `elasticsearch-unauthenticated-access` | databases | -class misconfig | ✓ |
 | `etcd-unauthenticated-access` | databases | -class misconfig | ✓ |
+| `influxdb-unauthenticated-access` | databases | -class misconfig | ✓ |
 | `memcached-unauthenticated-access` | databases | -class misconfig | ✓ |
+| `minio-default-login` | databases | -class misconfig | ✓ |
 | `mongodb-unauthenticated-access` | databases | -class misconfig | ✓ |
 | `redis-unauthenticated-access` | databases | -class misconfig | ✓ |
+| `celery-3.1.26-pickle-deserialization` | network-services | -class misconfig | ✓ |
+| `dask-scheduler-unauthenticated-access` | network-services | -class misconfig | ✓ |
+| `distcc-2.17-cve-2004-2687` | network-services | -class misconfig | ✓ |
+| `emqx-default-login` | network-services | -class misconfig | ✓ |
+| `java-jmx-rmi-unauthenticated-access` | network-services | -class misconfig | ✓ |
+| `mosquitto-unauthenticated-access` | network-services | -class misconfig | ✓ |
+| `rabbitmq-default-login` | network-services | -class misconfig | ✓ |
 | `rsync-unauthenticated-module-access` | network-services | -class misconfig | ✓ |
+| `zookeeper-unauthenticated-access` | network-services | -class misconfig | ✓ |
 | `apache-activemq-6.1.1-cve-2024-32114` | web-apps | -class misconfig | ✓ |
+| `apache-activemq-default-login` | web-apps | -class misconfig | ✓ |
 | `apache-airflow-1.10.10-cve-2020-13927` | web-apps | -class misconfig | ✓ |
 | `apache-hadoop-yarn-unauthenticated-access` | web-apps | -class misconfig | ✓ |
+| `apache-nifi-unauthenticated-access` | web-apps | -class misconfig | ✓ |
+| `apache-zeppelin-unauthenticated-access` | web-apps | -class misconfig | ✓ |
+| `aria2-rpc-unauthenticated-access` | web-apps | -class misconfig | ✓ |
+| `consul-script-checks-rce` | web-apps | -class misconfig | ✓ |
 | `django-debug-enabled` | web-apps | -class misconfig | ✓ |
 | `docker-registry-unauthenticated-access` | web-apps | -class misconfig | ✓ |
 | `flask-werkzeug-debugger` | web-apps | -class misconfig | ✓ |
+| `golang-pprof-debug-exposure` | web-apps | -class misconfig | ✓ |
+| `grafana-default-login` | web-apps | -class misconfig | ✓ |
 | `graphql-introspection-enabled` | web-apps | -class misconfig | ✓ |
+| `java-jdwp-remote-debug-exposure` | web-apps | -class misconfig | ✓ |
+| `jenkins-script-console-unauthenticated-access` | web-apps | -class misconfig | ✓ |
 | `jupyter-notebook-unauthenticated-access` | web-apps | -class misconfig | ✓ |
+| `kong-2.0.3-cve-2020-11710` | web-apps | -class misconfig | ✓ |
 | `langflow-1.6.9-cve-2025-34291` | web-apps | -class misconfig | ✓ |
+| `laravel-env-file-exposure` | web-apps | -class misconfig | ✓ |
 | `nodejs-inspector-exposure` | web-apps | -class misconfig | ✓ |
+| `php-fpm-fastcgi-unauthenticated-access` | web-apps | -class misconfig | ✓ |
+| `php-xdebug-remote-debug-exposure` | web-apps | -class misconfig | ✓ |
+| `prometheus-unauthenticated-access` | web-apps | -class misconfig | ✓ |
+| `scrapyd-unauthenticated-access` | web-apps | -class misconfig | ✓ |
+| `selenium-grid-unauthenticated-access` | web-apps | -class misconfig | ✓ |
 | `solr-8.2.0-cve-2019-12409` | web-apps | -class misconfig | ✓ |
 | `sonarqube-8.4.2-cve-2020-27986` | web-apps | -class misconfig | ✓ |
 | `spring-boot-jolokia-exposure` | web-apps | -class misconfig | ✓ |
+| `symfony-profiler-exposure` | web-apps | -class misconfig | ✓ |
+| `traefik-api-insecure-exposure` | web-apps | -class misconfig | ✓ |
 | `wp-yoast-seo-author-sitemap-user-enumeration` | web-apps | -class misconfig | ✓ |
+| `xxl-job-executor-unauthenticated-access` | web-apps | -class misconfig | ✓ |
 | `apache-mod-status-exposure` | web-servers | -class misconfig | ✓ |
 | `jboss-5.1.0-console-cve-2010-0738` | web-servers | -class misconfig | ✓ |
+| `nginx-alias-path-traversal` | web-servers | -class misconfig | ✓ |
+| `nginx-uri-crlf-injection` | web-servers | -class misconfig | ✓ |
+| `tomcat-manager-default-login` | web-servers | -class misconfig | ✓ |
 
 ## `nginx2root`
 
@@ -73,7 +107,7 @@ nightly — broad nightly coverage set. Both shipped variant families plus every
 
 Selectors: `php2shell`, `sshole`, `-class misconfig`, `-class exposure`
 
-Members: **30** default, **40** with `-variants`.
+Members: **64** default, **74** with `-variants`.
 
 | Target | Category | Via | Default |
 | --- | --- | --- | --- |
@@ -89,28 +123,62 @@ Members: **30** default, **40** with `-variants`.
 | `openssh-9.9p2-alpine-3.21-cve-2026-123158` | network-services | `sshole` | `-variants` |
 | `openssh-10.0p1-alpine-3.22-cve-2026-123158` | network-services | `sshole` | `-variants` |
 | `openssh-10.2p1-alpine-3.23-cve-2026-123158` | network-services | `sshole` | `-variants` |
+| `apache-couchdb-unauthenticated-access` | databases | -class misconfig | ✓ |
+| `clickhouse-unauthenticated-access` | databases | -class misconfig | ✓ |
 | `elasticsearch-unauthenticated-access` | databases | -class misconfig | ✓ |
 | `etcd-unauthenticated-access` | databases | -class misconfig | ✓ |
+| `influxdb-unauthenticated-access` | databases | -class misconfig | ✓ |
 | `memcached-unauthenticated-access` | databases | -class misconfig | ✓ |
+| `minio-default-login` | databases | -class misconfig | ✓ |
 | `mongodb-unauthenticated-access` | databases | -class misconfig | ✓ |
 | `redis-unauthenticated-access` | databases | -class misconfig | ✓ |
+| `celery-3.1.26-pickle-deserialization` | network-services | -class misconfig | ✓ |
+| `dask-scheduler-unauthenticated-access` | network-services | -class misconfig | ✓ |
+| `distcc-2.17-cve-2004-2687` | network-services | -class misconfig | ✓ |
+| `emqx-default-login` | network-services | -class misconfig | ✓ |
+| `java-jmx-rmi-unauthenticated-access` | network-services | -class misconfig | ✓ |
+| `mosquitto-unauthenticated-access` | network-services | -class misconfig | ✓ |
+| `rabbitmq-default-login` | network-services | -class misconfig | ✓ |
 | `rsync-unauthenticated-module-access` | network-services | -class misconfig | ✓ |
+| `zookeeper-unauthenticated-access` | network-services | -class misconfig | ✓ |
 | `apache-activemq-6.1.1-cve-2024-32114` | web-apps | -class misconfig | ✓ |
+| `apache-activemq-default-login` | web-apps | -class misconfig | ✓ |
 | `apache-airflow-1.10.10-cve-2020-13927` | web-apps | -class misconfig | ✓ |
 | `apache-hadoop-yarn-unauthenticated-access` | web-apps | -class misconfig | ✓ |
+| `apache-nifi-unauthenticated-access` | web-apps | -class misconfig | ✓ |
+| `apache-zeppelin-unauthenticated-access` | web-apps | -class misconfig | ✓ |
+| `aria2-rpc-unauthenticated-access` | web-apps | -class misconfig | ✓ |
+| `consul-script-checks-rce` | web-apps | -class misconfig | ✓ |
 | `django-debug-enabled` | web-apps | -class misconfig | ✓ |
 | `docker-registry-unauthenticated-access` | web-apps | -class misconfig | ✓ |
 | `flask-werkzeug-debugger` | web-apps | -class misconfig | ✓ |
+| `golang-pprof-debug-exposure` | web-apps | -class misconfig | ✓ |
+| `grafana-default-login` | web-apps | -class misconfig | ✓ |
 | `graphql-introspection-enabled` | web-apps | -class misconfig | ✓ |
+| `java-jdwp-remote-debug-exposure` | web-apps | -class misconfig | ✓ |
+| `jenkins-script-console-unauthenticated-access` | web-apps | -class misconfig | ✓ |
 | `jupyter-notebook-unauthenticated-access` | web-apps | -class misconfig | ✓ |
+| `kong-2.0.3-cve-2020-11710` | web-apps | -class misconfig | ✓ |
 | `langflow-1.6.9-cve-2025-34291` | web-apps | -class misconfig | ✓ |
+| `laravel-env-file-exposure` | web-apps | -class misconfig | ✓ |
 | `nodejs-inspector-exposure` | web-apps | -class misconfig | ✓ |
+| `php-fpm-fastcgi-unauthenticated-access` | web-apps | -class misconfig | ✓ |
+| `php-xdebug-remote-debug-exposure` | web-apps | -class misconfig | ✓ |
+| `prometheus-unauthenticated-access` | web-apps | -class misconfig | ✓ |
+| `scrapyd-unauthenticated-access` | web-apps | -class misconfig | ✓ |
+| `selenium-grid-unauthenticated-access` | web-apps | -class misconfig | ✓ |
 | `solr-8.2.0-cve-2019-12409` | web-apps | -class misconfig | ✓ |
 | `sonarqube-8.4.2-cve-2020-27986` | web-apps | -class misconfig | ✓ |
 | `spring-boot-jolokia-exposure` | web-apps | -class misconfig | ✓ |
+| `symfony-profiler-exposure` | web-apps | -class misconfig | ✓ |
+| `traefik-api-insecure-exposure` | web-apps | -class misconfig | ✓ |
 | `wp-yoast-seo-author-sitemap-user-enumeration` | web-apps | -class misconfig | ✓ |
+| `xxl-job-executor-unauthenticated-access` | web-apps | -class misconfig | ✓ |
 | `apache-mod-status-exposure` | web-servers | -class misconfig | ✓ |
 | `jboss-5.1.0-console-cve-2010-0738` | web-servers | -class misconfig | ✓ |
+| `nginx-alias-path-traversal` | web-servers | -class misconfig | ✓ |
+| `nginx-uri-crlf-injection` | web-servers | -class misconfig | ✓ |
+| `tomcat-manager-default-login` | web-servers | -class misconfig | ✓ |
 | `exposed-git-repository` | web-apps | -class exposure | ✓ |
 | `owncloud-10.13.0-graphapi-cve-2023-49103` | web-apps | -class exposure | ✓ |
 | `pgadmin4-8.11-cve-2024-9014` | web-apps | -class exposure | ✓ |
