@@ -1,0 +1,35 @@
+#!/bin/sh
+# usage: vs-minio-probe <access-key> <secret-key>
+# Signs S3 and admin API requests (AWS Signature V4) with the given pair,
+# using the image's own mc, and prints one line per step.
+ak="$1"
+sk="$2"
+export MC_HOST_vs="http://$ak:$sk@127.0.0.1:9000"
+
+m() { mc --config-dir /tmp/.vs-mc --json "$@" 2>&1; }
+code() { printf '%s' "$1" | grep -o '"Code":"[^"]*"' | head -n 1 | cut -d'"' -f4; }
+refused() { c=$(code "$2"); echo "$1 as $ak: refused ${c:-unknown}"; }
+
+if out=$(m ls vs); then
+  echo "s3 list as $ak: ok buckets=$(printf '%s\n' "$out" | grep -o '"key":"[^"]*"' | cut -d'"' -f4 | tr -d / | sort | paste -sd, -)"
+else
+  refused "s3 list" "$out"
+fi
+
+if out=$(m cat vs/vulnsuite/canary/minio-default-login.txt); then
+  echo "s3 get as $ak: ok body=$out"
+else
+  refused "s3 get" "$out"
+fi
+
+if out=$(m mb vs/vs-probe) && out=$(m rb vs/vs-probe); then
+  echo "s3 write as $ak: ok bucket vs-probe created and removed"
+else
+  refused "s3 write" "$out"
+fi
+
+if out=$(m admin user add vs vs-probe vs-probe-0f6c2b91a7d4) && out=$(m admin user remove vs vs-probe); then
+  echo "admin write as $ak: ok user vs-probe created and removed"
+else
+  refused "admin write" "$out"
+fi
