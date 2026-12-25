@@ -1,0 +1,113 @@
+apiVersion: vulnsuite/v1
+kind: Target
+metadata:
+  id: symfony-profiler-exposure
+  summary: >-
+    A Symfony application is safe when deployed with APP_ENV=prod, but
+    deploying it in the dev environment with debug on registers the Web
+    Profiler: /_profiler lists every recorded request with its server
+    parameters (APP_SECRET, DATABASE_URL), /_profiler/phpinfo prints the PHP
+    environment and /_profiler/open reads project source and configuration
+    files (CWE-489 / CWE-215). Verified by reading canary values back through
+    each of those pages.
+  vuln_refs: [VS-MISCONF-SYMFONY-PROFILER]
+  cwe: [CWE-489, CWE-215, CWE-200]
+  severity: high
+  class: [misconfig, exposure]
+  tags: [symfony, php, apache, profiler, debug, info-disclosure, misconfiguration, config-axis]
+  references:
+    - https://symfony.com/doc/7.4/profiler.html
+    - https://symfony.com/doc/7.4/deployment.html
+    - https://symfony.com/doc/7.4/configuration.html#selecting-the-active-environment
+    - https://cwe.mitre.org/data/definitions/489.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:symfony-profiler", "nuclei:symfony-debug", "nuclei:phpinfo-files"]
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: build
+  context: src
+
+service:
+  ports:
+    - { container: 80, protocol: http }
+  environment:
+    APP_SECRET: vs-canary-secret-9d3b61f0a2c84e57
+    DATABASE_URL: "mysql://app:vs-canary-db-7q4m2x8k1n5t@db.internal:3306/app"
+  healthcheck:
+    http: { path: /, status: 200 }
+    timeout: 90s
+
+states:
+  vulnerable:
+    environment:
+      APP_ENV: dev
+      APP_DEBUG: "1"
+    verify:
+      - http:
+          method: GET
+          path: "/"
+          status: 200
+          body_matches: "<h1>Inventory portal</h1>"
+      - http:
+          method: GET
+          path: "/_profiler/"
+          status: 302
+          header_matches: { Location: "^/_profiler/empty/search/results\\?limit=10$" }
+      - http:
+          method: GET
+          path: "/_profiler/latest?panel=request"
+          status: 200
+          body_matches: '(?s)<h3>Server Parameters</h3>.*<th scope="row">APP_SECRET</th>\s*<td>.*?>vs-canary-secret-9d3b61f0a2c84e57<.*<th scope="row">DATABASE_URL</th>\s*<td>.*?>mysql://app:vs-canary-db-7q4m2x8k1n5t@db\.internal:3306/app<'
+      - http:
+          method: GET
+          path: "/_profiler/phpinfo"
+          status: 200
+          body_matches: '(?s)<title>PHP 8\.4\.26 - phpinfo\(\)</title>.*<td class="e">\$_SERVER\[''DATABASE_URL''\]</td><td class="v">mysql://app:vs-canary-db-7q4m2x8k1n5t@db\.internal:3306/app</td>'
+      - http:
+          method: GET
+          path: "/_profiler/open?file=config/services.yaml&line=10"
+          status: 200
+          body_matches: '(?s)<h1 class="source-file-name">config/services\.yaml.*<code>    app\.partner_api_token: &#039;vs-canary-file-3e8a51c7b06d49f2&#039;</code>'
+  patched:
+    environment:
+      APP_ENV: prod
+      APP_DEBUG: "0"
+    verify:
+      - http:
+          method: GET
+          path: "/"
+          status: 200
+          body_matches: "<h1>Inventory portal</h1>"
+          header_absent: [X-Debug-Token, X-Debug-Token-Link]
+      - http:
+          method: GET
+          path: "/_profiler/"
+          status: 404
+          body_matches: '<h2>The server returned a "404 Not Found"\.</h2>'
+          header_absent: [Location]
+      - http:
+          method: GET
+          path: "/_profiler/latest?panel=request"
+          status: 404
+          body_matches: '<h2>The server returned a "404 Not Found"\.</h2>'
+          body_absent: "vs-canary"
+      - http:
+          method: GET
+          path: "/_profiler/phpinfo"
+          status: 404
+          body_matches: '<h2>The server returned a "404 Not Found"\.</h2>'
+          body_absent: "vs-canary|phpinfo\\(\\)"
+      - http:
+          method: GET
+          path: "/_profiler/open?file=config/services.yaml&line=10"
+          status: 404
+          body_matches: '<h2>The server returned a "404 Not Found"\.</h2>'
+          body_absent: "vs-canary|source-file-name"
