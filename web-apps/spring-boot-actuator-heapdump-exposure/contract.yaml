@@ -1,0 +1,83 @@
+apiVersion: vulnsuite/v1
+kind: Target
+metadata:
+  id: spring-boot-actuator-heapdump-exposure
+  summary: >-
+    Spring Boot Actuator exposes only /health over HTTP by default, but listing
+    heapdump in management.endpoints.web.exposure.include on an app without
+    Spring Security publishes /actuator/heapdump, so an anonymous client can
+    download a full HPROF dump of the JVM heap and recover in-memory secrets
+    such as the database password and an API key (CWE-200, CWE-306). Shown by
+    downloading the dump and finding both configured secrets inside it.
+  vuln_refs: [VS-MISCONF-SPRING-BOOT-ACTUATOR-HEAPDUMP]
+  cwe: [CWE-200, CWE-306]
+  severity: high
+  class: [misconfig, exposure]
+  tags: [spring-boot, actuator, java, heapdump, info-disclosure, misconfiguration, unauth, config-axis, build-from-source]
+  references:
+    - https://docs.spring.io/spring-boot/docs/2.7.x/reference/html/actuator.html#actuator.endpoints.exposing
+    - https://docs.spring.io/spring-boot/docs/2.7.x/reference/html/actuator.html#actuator.endpoints.security
+    - https://docs.spring.io/spring-boot/docs/2.7.x/actuator-api/htmlsingle/#heapdump
+    - https://cwe.mitre.org/data/definitions/200.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: custom-only
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: build
+  context: src
+  dockerfile: Dockerfile
+
+service:
+  ports: [ { container: 8080, protocol: http } ]
+  healthcheck:
+    http: { path: /actuator/health, status: 200 }
+    timeout: 180s
+
+states:
+  vulnerable:
+    environment:
+      MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: "health,heapdump"
+    verify:
+      - http:
+          method: GET
+          path: "/"
+          status: 200
+          body_matches: "credentials loaded: 2"
+          body_absent: "vs-heapdump-"
+      - exec:
+          run: "vs-heapdump-probe.sh"
+          expect_exit: 0
+          stdout_matches: "^http=200 hprof=yes db_password_hits=[1-9]\\d* api_key_hits=[1-9]\\d*\\s*$"
+          timeout: 90
+  patched:
+    environment:
+      MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: "health"
+    verify:
+      - http:
+          method: GET
+          path: "/"
+          status: 200
+          body_matches: "credentials loaded: 2"
+          body_absent: "vs-heapdump-"
+      - http:
+          method: GET
+          path: "/actuator/health"
+          status: 200
+          body_matches: '"status":"UP"'
+      - http:
+          method: GET
+          path: "/actuator/heapdump"
+          status: 404
+          body_absent: "JAVA PROFILE"
+      - exec:
+          run: "vs-heapdump-probe.sh"
+          expect_exit: 0
+          stdout_matches: "^http=404 hprof=no db_password_hits=0 api_key_hits=0\\s*$"
+          timeout: 90
