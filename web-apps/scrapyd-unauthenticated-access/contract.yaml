@@ -1,0 +1,87 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: scrapyd-unauthenticated-access
+  summary: >-
+    Scrapyd listening on 0.0.0.0:6800 with no username and password in
+    scrapyd.conf, so any network client can use its JSON API: upload a project
+    egg with addversion.json and run it with schedule.json, which is remote
+    code execution by design (CWE-306). The patched state sets username and
+    password, so every request needs HTTP basic authentication. Verified
+    benignly by uploading and scheduling a spider whose only effect is writing
+    one marker file, which the probe removes together with the project.
+  vuln_refs: [VS-MISCONF-SCRAPYD-NOAUTH]
+  cwe: [CWE-306]
+  severity: critical
+  class: [misconfig]
+  tags: [scrapyd, scrapy, python, unauth, rce, misconfiguration, config-axis]
+  references:
+    - https://scrapyd.readthedocs.io/en/latest/config.html
+    - https://scrapyd.readthedocs.io/en/latest/api.html
+    - https://scrapyd.readthedocs.io/en/latest/deploy.html
+    - https://cwe.mitre.org/data/definitions/306.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: custom-only
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: build
+  context: src
+  dockerfile: Dockerfile
+
+service:
+  ports:
+    - { container: 6800, protocol: http }
+  healthcheck:
+    tcp: { port: 6800 }
+    timeout: 90s
+
+states:
+  vulnerable:
+    verify:
+      - http:
+          method: GET
+          path: /daemonstatus.json
+          status: 200
+          header_matches: { Content-Type: "application/json" }
+          body_matches: '"status": "ok", "node_name": "[^"]+"'
+      - exec:
+          run: /usr/local/bin/vs-scrapyd-probe
+          expect_exit: 0
+          timeout: 120
+          stdout_matches: '^client: anonymous\ntarget: non-loopback yes\ndaemonstatus: 200 node up\nlistprojects: 200 0 projects\naddversion: 200 1 spider\nschedule: 200 job accepted\njob: finished\nmarker: vs-scrapyd-1337 by scrapyd\ndelproject: 200 deleted\ncleanup: nothing left\n$'
+  patched:
+    overlay:
+      - { src: files/patched/scrapyd.conf, dest: scrapyd.conf }
+    verify:
+      - http:
+          method: GET
+          path: /daemonstatus.json
+          status: 401
+          header_matches: { WWW-Authenticate: '^basic realm="Scrapyd"$' }
+          body_matches: "^Unauthorized$"
+          body_absent: "node_name"
+      - http:
+          method: GET
+          path: /daemonstatus.json
+          headers: { Authorization: "Basic dnNvcGVyYXRvcjpWcy1TY3JhcHlkLTVlODFjMGQ3YTk0Yg==" }
+          status: 200
+          header_matches: { Content-Type: "application/json" }
+          body_matches: '"status": "ok", "node_name": "[^"]+"'
+      - exec:
+          run: /usr/local/bin/vs-scrapyd-probe
+          expect_exit: 0
+          timeout: 120
+          stdout_matches: '^client: anonymous\ntarget: non-loopback yes\ndaemonstatus: 401 basic challenge\nlistprojects: 401 basic challenge\naddversion: 401 basic challenge\nschedule: 401 basic challenge\nmarker: absent\ncleanup: nothing left\n$'
+      - exec:
+          run: /usr/local/bin/vs-scrapyd-probe --user vsoperator --password Vs-Scrapyd-5e81c0d7a94b
+          expect_exit: 0
+          timeout: 120
+          stdout_matches: '^client: basic auth\ntarget: non-loopback yes\ndaemonstatus: 200 node up\nlistprojects: 200 0 projects\naddversion: 200 1 spider\nschedule: 200 job accepted\njob: finished\nmarker: vs-scrapyd-1337 by scrapyd\ndelproject: 200 deleted\ncleanup: nothing left\n$'
