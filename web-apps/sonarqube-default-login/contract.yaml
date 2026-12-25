@@ -1,0 +1,204 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: sonarqube-default-login
+  summary: >-
+    SonarQube Community whose built-in administrator still has the password
+    it ships with, admin / admin. The web interface sends that account to a
+    change-password page after login, but the web API never asks: basic
+    authentication and the session cookie from api/authentication/login work
+    on every api route as they are. Anyone who reaches port 9000 is therefore
+    the instance administrator: all projects with their source and findings,
+    users and user tokens, the settings that hold SCM, ALM and mail
+    credentials, and plugin installation (CWE-1392). The patched state is the
+    same image with the password changed once through
+    api/users/change_password, nothing else. Verified benignly by reading
+    the system information and the user list and by generating, listing and
+    revoking one user token.
+  vuln_refs: [VS-MISCONF-SONARQUBE-DEFAULT-LOGIN]
+  cwe: [CWE-1392]
+  severity: high
+  class: [misconfig, default-login]
+  tags: [sonarqube, java, code-quality, ci-cd, default-credentials, misconfiguration, config-axis, multi-arch]
+  references:
+    - https://docs.sonarsource.com/sonarqube-server/9.9/instance-administration/security/
+    - https://docs.sonarsource.com/sonarqube-server/9.9/setup-and-upgrade/install-the-server/installing-sonarqube-from-docker/
+    - https://docs.sonarsource.com/sonarqube-server/9.9/extension-guide/web-api/
+    - https://hub.docker.com/_/sonarqube
+    - https://cwe.mitre.org/data/definitions/1392.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:sonarqube-default-login"]
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+requires:
+  arch: [amd64, arm64]
+
+base:
+  kind: image
+  image: sonarqube:9.9.8-community
+  digest: sha256:f709975ab31d2d08f5a3ae2dc73a31ee011afc8cf28845082c17c55d45df9df5
+
+service:
+  ports:
+    - { container: 9000, protocol: http }
+  healthcheck:
+    http: { path: /api/system/status, status: 200 }
+    timeout: 300s
+
+states:
+  vulnerable:
+    overlay:
+      - { src: files/common/vs-seed.sh, dest: /opt/vulnsuite/vs-seed.sh }
+    seed:
+      - run: "sh /opt/vulnsuite/vs-seed.sh"
+    verify:
+      - http:
+          path: /api/system/status
+          status: 200
+          body_matches: '"version":"9\.9\.8\.\d+","status":"UP"'
+      - http:
+          path: /api/system/info
+          status: 401
+          body_absent: Edition
+      - http:
+          path: /api/system/info
+          headers: { Authorization: "Basic YWRtaW46dnMtd3Jvbmc=" }
+          status: 401
+          body_absent: Edition
+      - http:
+          path: /api/authentication/validate
+          headers: { Authorization: "Basic YWRtaW46dnMtd3Jvbmc=" }
+          status: 200
+          body_matches: '^\{"valid":false\}$'
+      - http:
+          path: /api/authentication/validate
+          headers: { Authorization: "Basic YWRtaW46YWRtaW4=" }
+          status: 200
+          body_matches: '^\{"valid":true\}$'
+      - http:
+          method: POST
+          path: /api/authentication/login
+          headers: { Content-Type: application/x-www-form-urlencoded }
+          body: "login=admin&password=admin"
+          status: 200
+          header_matches: { Set-Cookie: 'JWT-SESSION=[\w-]+\.[\w-]+\.[\w-]+; Path=/; [^\r\n]*HttpOnly' }
+      - http:
+          path: /api/system/info
+          headers: { Authorization: "Basic YWRtaW46YWRtaW4=" }
+          status: 200
+          header_matches: { Content-Type: "^application/json" }
+          body_matches: '"System":\{[^{}]*"Version":"9\.9\.8\.\d+","Edition":"Community"[^{}]*"Force authentication":true'
+      - http:
+          path: /api/users/search
+          headers: { Authorization: "Basic YWRtaW46YWRtaW4=" }
+          status: 200
+          body_matches: '"users":\[\{"login":"admin","name":"Administrator","active":true,"groups":\["sonar-administrators","sonar-users"\]'
+      - http:
+          method: POST
+          path: /api/user_tokens/generate
+          headers:
+            Authorization: "Basic YWRtaW46YWRtaW4="
+            Content-Type: application/x-www-form-urlencoded
+          body: "name=vs-probe"
+          status: 200
+          body_matches: '^\{"login":"admin","name":"vs-probe","token":"squ_[0-9a-f]{40}",'
+      - http:
+          path: /api/user_tokens/search
+          headers: { Authorization: "Basic YWRtaW46YWRtaW4=" }
+          status: 200
+          body_matches: '^\{"login":"admin","userTokens":\[\{"name":"vs-probe",'
+      - http:
+          method: POST
+          path: /api/user_tokens/revoke
+          headers:
+            Authorization: "Basic YWRtaW46YWRtaW4="
+            Content-Type: application/x-www-form-urlencoded
+          body: "name=vs-probe"
+          status: 204
+          header_absent: [WWW-Authenticate]
+      - http:
+          path: /api/user_tokens/search
+          headers: { Authorization: "Basic YWRtaW46YWRtaW4=" }
+          status: 200
+          body_matches: '^\{"login":"admin","userTokens":\[\]\}$'
+  patched:
+    overlay:
+      - { src: files/common/vs-seed.sh, dest: /opt/vulnsuite/vs-seed.sh }
+    seed:
+      - run: "sh /opt/vulnsuite/vs-seed.sh change-password"
+    verify:
+      - http:
+          path: /api/system/status
+          status: 200
+          body_matches: '"version":"9\.9\.8\.\d+","status":"UP"'
+      - http:
+          path: /api/system/info
+          status: 401
+          body_absent: Edition
+      - http:
+          path: /api/system/info
+          headers: { Authorization: "Basic YWRtaW46VnMtNHRROG1aMnJMcDdYYzlIZDVLdzM=" }
+          status: 200
+          header_matches: { Content-Type: "^application/json" }
+          body_matches: '"System":\{[^{}]*"Version":"9\.9\.8\.\d+","Edition":"Community"[^{}]*"Force authentication":true'
+      - http:
+          path: /api/authentication/validate
+          headers: { Authorization: "Basic YWRtaW46YWRtaW4=" }
+          status: 200
+          body_matches: '^\{"valid":false\}$'
+      - http:
+          method: POST
+          path: /api/authentication/login
+          headers: { Content-Type: application/x-www-form-urlencoded }
+          body: "login=admin&password=admin"
+          status: 401
+          header_absent: [Set-Cookie]
+      - http:
+          path: /api/system/info
+          headers: { Authorization: "Basic YWRtaW46YWRtaW4=" }
+          status: 401
+          body_absent: Edition
+      - http:
+          path: /api/users/search
+          headers: { Authorization: "Basic YWRtaW46YWRtaW4=" }
+          status: 401
+          body_absent: sonar-administrators
+      - http:
+          method: POST
+          path: /api/user_tokens/generate
+          headers:
+            Authorization: "Basic YWRtaW46YWRtaW4="
+            Content-Type: application/x-www-form-urlencoded
+          body: "name=vs-probe"
+          status: 401
+          body_absent: squ_
+      - http:
+          path: /api/authentication/validate
+          headers: { Authorization: "Basic YWRtaW46VnMtNHRROG1aMnJMcDdYYzlIZDVLdzM=" }
+          status: 200
+          body_matches: '^\{"valid":true\}$'
+      - http:
+          method: POST
+          path: /api/authentication/login
+          headers: { Content-Type: application/x-www-form-urlencoded }
+          body: "login=admin&password=Vs-4tQ8mZ2rLp7Xc9Hd5Kw3"
+          status: 200
+          header_matches: { Set-Cookie: 'JWT-SESSION=[\w-]+\.[\w-]+\.[\w-]+; Path=/; [^\r\n]*HttpOnly' }
+      - http:
+          path: /api/users/search
+          headers: { Authorization: "Basic YWRtaW46VnMtNHRROG1aMnJMcDdYYzlIZDVLdzM=" }
+          status: 200
+          body_matches: '"users":\[\{"login":"admin","name":"Administrator","active":true,"groups":\["sonar-administrators","sonar-users"\]'
+      - http:
+          path: /api/user_tokens/search
+          headers: { Authorization: "Basic YWRtaW46VnMtNHRROG1aMnJMcDdYYzlIZDVLdzM=" }
+          status: 200
+          body_matches: '^\{"login":"admin","userTokens":\[\]\}$'
