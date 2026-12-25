@@ -1,0 +1,103 @@
+#!/bin/bash
+# vs-trino-probe [--loopback] [--forwarded] [--user NAME] [--password PASS] [--exec SQL]
+# Speaks the Trino client protocol with curl: POST /v1/statement, then GET
+# every nextUri until the server stops handing one out.
+set -u
+
+user=vs-anyone-1337
+password=
+forwarded=no
+loopback=no
+sql=
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --loopback) loopback=yes; shift ;;
+    --forwarded) forwarded=yes; shift ;;
+    --user) user=$2; shift 2 ;;
+    --password) password=$2; shift 2 ;;
+    --exec) sql=$2; shift 2 ;;
+    *) echo "usage: unknown argument $1"; exit 2 ;;
+  esac
+done
+
+if [ "$loopback" = yes ]; then
+  host=127.0.0.1
+else
+  read -r host _ < <(getent hosts "$HOSTNAME")
+fi
+base="http://${host}:8080"
+
+auth=()
+if [ -n "$password" ]; then
+  auth+=(-u "${user}:${password}")
+else
+  auth+=(-H "X-Trino-User: ${user}")
+fi
+if [ "$forwarded" = yes ]; then
+  auth+=(-H "X-Forwarded-Proto: https")
+fi
+
+re_next='"nextUri":"([^"]+)"'
+re_state='"stats":\{"state":"([A-Z_]+)"'
+re_data='"data":\[((\[[^]]*\],?)+)\]'
+re_error='"errorName":"([A-Z_]+)"'
+
+run_query() {
+  local resp body next hops=0
+  Q_HTTP= Q_STATE= Q_DATA= Q_ERROR= Q_FOLLOWED=no Q_MSG=
+  resp=$(curl -s -m 30 -w '\n%{http_code}' -X POST "${auth[@]}" --data-binary "$1" "${base}/v1/statement")
+  Q_HTTP=${resp##*$'\n'}
+  body=${resp%$'\n'*}
+  if [ "$Q_HTTP" != 200 ]; then
+    Q_MSG=${body%%$'\n'*}
+    Q_MSG=${Q_MSG:0:80}
+    return 1
+  fi
+  while :; do
+    [[ $body =~ $re_state ]] && Q_STATE=${BASH_REMATCH[1]}
+    [[ $body =~ $re_error ]] && Q_ERROR=${BASH_REMATCH[1]}
+    if [[ $body =~ $re_data ]]; then
+      Q_DATA=${Q_DATA:+${Q_DATA},}${BASH_REMATCH[1]}
+    fi
+    [[ $body =~ $re_next ]] || break
+    next=${BASH_REMATCH[1]}
+    hops=$((hops + 1))
+    [ "$hops" -gt 400 ] && break
+    Q_FOLLOWED=yes
+    resp=$(curl -s -m 30 -w '\n%{http_code}' "${auth[@]}" "${base}/v1/${next#*/v1/}")
+    Q_HTTP=${resp##*$'\n'}
+    body=${resp%$'\n'*}
+    [ "$Q_HTTP" = 200 ] || break
+  done
+  [ "$Q_STATE" = FINISHED ]
+}
+
+report() {
+  if [ -n "$Q_STATE" ]; then
+    echo "$1: http=${Q_HTTP} followed=${Q_FOLLOWED} state=${Q_STATE}${Q_ERROR:+ error=${Q_ERROR}} rows=[${Q_DATA}]"
+  else
+    echo "$1: http=${Q_HTTP} ${Q_MSG}"
+  fi
+}
+
+if [ -n "$sql" ]; then
+  for _ in $(seq 1 120); do
+    info=$(curl -s -m 5 "${base}/v1/info")
+    [[ $info == *'"starting":false'* ]] && break
+    sleep 1
+  done
+  run_query "$sql"
+  rc=$?
+  report exec
+  exit $rc
+fi
+
+case "$host" in
+  127.*|"") echo "target: non-loopback no" ;;
+  *) echo "target: non-loopback yes" ;;
+esac
+run_query "SHOW CATALOGS"
+report catalogs
+run_query "SELECT current_user, c.token, n.name FROM memory.vsdemo.canary c CROSS JOIN tpch.tiny.nation n WHERE c.id = 1 AND n.nationkey = 6"
+report canary
+exit 0

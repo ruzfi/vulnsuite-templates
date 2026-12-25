@@ -1,0 +1,147 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: trino-unauthenticated-access
+  summary: >-
+    Trino coordinator with no authentication configured, which is how the
+    official image starts: the client API on 8080 takes whatever name the
+    caller puts in X-Trino-User, so anyone who reaches the port can submit
+    SQL through /v1/statement and read every configured catalog (CWE-306).
+    The patched state enables password file authentication and accepts it
+    only on requests a TLS-terminating proxy marks as HTTPS, nothing else.
+    Verified benignly by running SHOW CATALOGS and a read of a seeded canary
+    row to completion over the client protocol.
+  vuln_refs: [VS-MISCONF-TRINO-UNAUTH]
+  cwe: [CWE-306]
+  severity: high
+  class: [misconfig, exposure]
+  tags: [trino, sql, database, unauth, missing-authentication, misconfiguration, config-axis]
+  references:
+    - https://trino.io/docs/484/security/overview.html
+    - https://trino.io/docs/484/security/password-file.html
+    - https://trino.io/docs/484/security/tls.html
+    - https://trino.io/docs/484/develop/client-protocol.html
+    - https://trino.io/docs/484/installation/containers.html
+    - https://cwe.mitre.org/data/definitions/306.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: custom-only
+  detected_by: ["nuclei:cluster-trino-admin-login"]
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: image
+  image: trinodb/trino:484
+  digest: sha256:0d22d9d4333a49dbb3194118d9a14e6726ed90f7eb76afdfe883df90a8b6ece1
+
+service:
+  ports:
+    - { container: 8080, protocol: http }
+  healthcheck:
+    http: { path: /v1/info, status: 200 }
+    timeout: 240s
+
+states:
+  vulnerable:
+    overlay:
+      - { src: files/common/vs-trino-probe, dest: /usr/local/bin/vs-trino-probe, mode: "0755" }
+    seed:
+      - run: "vs-trino-probe --loopback --user vs-seed --exec 'CREATE SCHEMA memory.vsdemo'"
+      - run: "vs-trino-probe --loopback --user vs-seed --exec \"CREATE TABLE memory.vsdemo.canary AS SELECT 1 AS id, CAST('vs-canary-8b2f6d04c7e1' AS varchar) AS token\""
+    verify:
+      - http:
+          path: /v1/info
+          status: 200
+          body_matches: '"nodeVersion":\{"version":"484"\}[\s\S]*"coordinator":true'
+      - http:
+          method: POST
+          path: /v1/statement
+          body: "SELECT 1"
+          status: 401
+          body_matches: '^Basic authentication or X-Trino-Original-User or X-Trino-User must be sent'
+          body_absent: nextUri
+      - http:
+          method: POST
+          path: /v1/statement
+          headers: { X-Trino-User: vs-anyone-1337 }
+          body: "SELECT 1"
+          status: 200
+          header_matches: { Content-Type: "^application/json" }
+          body_matches: '"nextUri":"http://[^"]+/v1/statement/queued/[^"]+"[\s\S]*"stats":\{"state":"QUEUED"'
+      - exec:
+          run: /usr/local/bin/vs-trino-probe
+          expect_exit: 0
+          timeout: 120
+          stdout_matches: '^target: non-loopback yes\ncatalogs: http=200 followed=yes state=FINISHED rows=\[\["jmx"\],\["memory"\],\["system"\],\["tpcds"\],\["tpch"\]\]\ncanary: http=200 followed=yes state=FINISHED rows=\[\["vs-anyone-1337","vs-canary-8b2f6d04c7e1","FRANCE"\]\]\n$'
+  patched:
+    overlay:
+      - { src: files/patched/config.properties, dest: /etc/trino/config.properties, mode: "0644" }
+      - { src: files/patched/password-authenticator.properties, dest: /etc/trino/password-authenticator.properties, mode: "0644" }
+      - { src: files/patched/password.db, dest: /etc/trino/password.db, mode: "0644" }
+      - { src: files/common/vs-trino-probe, dest: /usr/local/bin/vs-trino-probe, mode: "0755" }
+    seed:
+      - run: "vs-trino-probe --loopback --forwarded --user vsoperator --password Vs-Trino-9c4e17ab52d8 --exec 'CREATE SCHEMA memory.vsdemo'"
+      - run: "vs-trino-probe --loopback --forwarded --user vsoperator --password Vs-Trino-9c4e17ab52d8 --exec \"CREATE TABLE memory.vsdemo.canary AS SELECT 1 AS id, CAST('vs-canary-8b2f6d04c7e1' AS varchar) AS token\""
+    verify:
+      - http:
+          path: /v1/info
+          status: 200
+          body_matches: '"nodeVersion":\{"version":"484"\}[\s\S]*"coordinator":true'
+      - http:
+          method: POST
+          path: /v1/statement
+          headers: { X-Trino-User: vs-anyone-1337 }
+          body: "SELECT 1"
+          status: 403
+          body_matches: '^Error 403 Forbidden: Authentication over HTTP is not enabled'
+          body_absent: nextUri
+      - http:
+          method: POST
+          path: /v1/statement
+          headers: { X-Trino-User: vs-anyone-1337, X-Forwarded-Proto: https }
+          body: "SELECT 1"
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic realm="Trino"$' }
+          body_matches: '^Unauthorized'
+          body_absent: nextUri
+      - http:
+          method: POST
+          path: /v1/statement
+          headers: { Authorization: "Basic dnNvcGVyYXRvcjp2cy13cm9uZw==", X-Forwarded-Proto: https }
+          body: "SELECT 1"
+          status: 401
+          body_matches: '^Access Denied: Invalid credentials'
+          body_absent: nextUri
+      - http:
+          method: POST
+          path: /v1/statement
+          headers: { Authorization: "Basic dnNvcGVyYXRvcjpWcy1Ucmluby05YzRlMTdhYjUyZDg=", X-Forwarded-Proto: https }
+          body: "SELECT 1"
+          status: 200
+          body_matches: '"nextUri":"https://[^"]+/v1/statement/queued/[^"]+"[\s\S]*"stats":\{"state":"QUEUED"'
+      - exec:
+          run: /usr/local/bin/vs-trino-probe
+          expect_exit: 0
+          timeout: 120
+          stdout_matches: '^target: non-loopback yes\ncatalogs: http=403 Error 403 Forbidden: Authentication over HTTP is not enabled\ncanary: http=403 Error 403 Forbidden: Authentication over HTTP is not enabled\n$'
+      - exec:
+          run: /usr/local/bin/vs-trino-probe --forwarded
+          expect_exit: 0
+          timeout: 120
+          stdout_matches: '^target: non-loopback yes\ncatalogs: http=401 Unauthorized\ncanary: http=401 Unauthorized\n$'
+      - exec:
+          run: /usr/local/bin/vs-trino-probe --forwarded --user vsoperator --password vs-wrong
+          expect_exit: 0
+          timeout: 120
+          stdout_matches: '^target: non-loopback yes\ncatalogs: http=401 Access Denied: Invalid credentials\ncanary: http=401 Access Denied: Invalid credentials\n$'
+      - exec:
+          run: /usr/local/bin/vs-trino-probe --forwarded --user vsoperator --password Vs-Trino-9c4e17ab52d8
+          expect_exit: 0
+          timeout: 120
+          stdout_matches: '^target: non-loopback yes\ncatalogs: http=200 followed=yes state=FINISHED rows=\[\["jmx"\],\["memory"\],\["system"\],\["tpcds"\],\["tpch"\]\]\ncanary: http=200 followed=yes state=FINISHED rows=\[\["vsoperator","vs-canary-8b2f6d04c7e1","FRANCE"\]\]\n$'
