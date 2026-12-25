@@ -1,0 +1,5 @@
+#!/bin/sh
+# Usage: vs-jmx-probe [user password]
+# Runs VsJmxProbe.java (single-file source launch on the image's JDK) against
+# the JMX RMI connector on port 9010. See the header of that file.
+exec java -Xshare:auto -XX:TieredStopAtLevel=1 /opt/vulnsuite/VsJmxProbe.java 9010 "$@" 2>/dev/null
