@@ -1,0 +1,8 @@
+#!/bin/bash
+# Renders the state's server.properties with this container's non-loopback
+# address as the advertised listener host, then hands over to the image's own
+# start script, which picks the file up from /mnt/shared/config.
+set -eu
+ip="$(hostname -i | awk '{print $1}')"
+sed -e "s/@VS_ADVERTISED_HOST@/$ip/" /etc/kafka/vs/server.properties > /mnt/shared/config/server.properties
+exec /etc/kafka/docker/run
