@@ -1,0 +1,103 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: java-jmx-rmi-unauthenticated-access
+  summary: >-
+    A Java service (stock Apache Tomcat) started with remote JMX enabled and
+    authentication off (com.sun.management.jmxremote.port with
+    authenticate=false and ssl=false): any network client can open an RMI
+    connection to the platform MBean server, read every attribute, invoke
+    every operation and register new MBeans, which leads to code execution in
+    the JVM through MLet loading or the DiagnosticCommand MBean (CWE-306). The
+    patched state turns JMX password authentication on with a read-only and
+    a read-write role. Verified benignly by reading two attributes, invoking
+    DiagnosticCommand.vmVersion and registering then unregistering an empty
+    MLet MBean.
+  vuln_refs: [VS-MISCONF-JAVA-JMX-RMI-UNAUTH]
+  cwe: [CWE-306]
+  severity: critical
+  class: [misconfig]
+  tags: [java, jmx, rmi, tomcat, unauth, missing-authentication, rce, misconfiguration, config-axis]
+  references:
+    - https://docs.oracle.com/en/java/javase/21/management/monitoring-and-management-using-jmx-technology.html
+    - https://tomcat.apache.org/tomcat-9.0-doc/monitoring.html#Enabling_JMX_Remote
+    - https://docs.oracle.com/en/java/javase/21/docs/api/jdk.management/com/sun/management/DiagnosticCommandMBean.html
+    - https://cwe.mitre.org/data/definitions/306.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: custom-only
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: image
+  image: tomcat:9.0.116-jdk21
+  digest: sha256:e772194626ee81247037c6c03e0a160ac2b73b32ede7832e4041fb7ae688a495
+
+service:
+  ports:
+    - { container: 9010, protocol: tcp }
+    - { container: 8080, protocol: tcp }
+  healthcheck:
+    tcp: { port: 8080 }
+    timeout: 120s
+
+states:
+  vulnerable:
+    environment:
+      CATALINA_OPTS: "-Dcom.sun.management.jmxremote.port=9010 -Dcom.sun.management.jmxremote.rmi.port=9010 -Dcom.sun.management.jmxremote.ssl=false -Dcom.sun.management.jmxremote.authenticate=false"
+    overlay:
+      - { src: files/common/VsJmxProbe.java, dest: /opt/vulnsuite/VsJmxProbe.java, mode: "0644" }
+      - { src: files/common/vs-jmx-probe, dest: /usr/local/bin/vs-jmx-probe, mode: "0755" }
+    verify:
+      - net:
+          port: 9010
+          timeout: 10
+          steps:
+            - send: "JRMI\0\x02K"
+              expect: "^N\\x00[\\x07-\\x27][0-9a-f.:]+\\x00\\x00"
+      - exec:
+          run: /usr/local/bin/vs-jmx-probe
+          expect_exit: 0
+          timeout: 60
+          stdout_matches: '^client: anonymous\ntarget: non-loopback yes\nconnect: ok\nread: VmName=OpenJDK 64-Bit Server VM serverInfo=Apache Tomcat/9\.0\.116\noperations: jvmtiAgentLoad compilerDirectivesAdd vmSystemProperties\ninvoke: vmVersion=OpenJDK 64-Bit Server VM version 21\.[0-9.+]+-LTS / JDK 21\.[0-9.]+\ncreate: MLet registered=true removed=true\n$'
+  patched:
+    environment:
+      CATALINA_OPTS: "-Dcom.sun.management.jmxremote.port=9010 -Dcom.sun.management.jmxremote.rmi.port=9010 -Dcom.sun.management.jmxremote.ssl=false -Dcom.sun.management.jmxremote.authenticate=true -Dcom.sun.management.jmxremote.password.file=/usr/local/tomcat/conf/jmxremote.password -Dcom.sun.management.jmxremote.access.file=/usr/local/tomcat/conf/jmxremote.access"
+    overlay:
+      - { src: files/patched/jmxremote.password, dest: /usr/local/tomcat/conf/jmxremote.password, mode: "0600" }
+      - { src: files/patched/jmxremote.access, dest: /usr/local/tomcat/conf/jmxremote.access, mode: "0644" }
+      - { src: files/common/VsJmxProbe.java, dest: /opt/vulnsuite/VsJmxProbe.java, mode: "0644" }
+      - { src: files/common/vs-jmx-probe, dest: /usr/local/bin/vs-jmx-probe, mode: "0755" }
+    verify:
+      - net:
+          port: 9010
+          timeout: 10
+          steps:
+            - send: "JRMI\0\x02K"
+              expect: "^N\\x00[\\x07-\\x27][0-9a-f.:]+\\x00\\x00"
+      - exec:
+          run: /usr/local/bin/vs-jmx-probe
+          expect_exit: 0
+          timeout: 60
+          stdout_matches: '^client: anonymous\ntarget: non-loopback yes\nconnect: refused java\.lang\.SecurityException: Authentication failed! Credentials required\n$'
+      - exec:
+          run: /usr/local/bin/vs-jmx-probe vscontrol vs-wrong
+          expect_exit: 0
+          timeout: 60
+          stdout_matches: '^client: vscontrol\ntarget: non-loopback yes\nconnect: refused java\.lang\.SecurityException: Authentication failed! Invalid username or password\n$'
+      - exec:
+          run: /usr/local/bin/vs-jmx-probe vsmonitor Vs-Jmx-Monitor-6c1f09e2b7d4a385
+          expect_exit: 0
+          timeout: 60
+          stdout_matches: '^client: vsmonitor\ntarget: non-loopback yes\nconnect: ok\nread: VmName=OpenJDK 64-Bit Server VM serverInfo=Apache Tomcat/9\.0\.116\noperations: jvmtiAgentLoad compilerDirectivesAdd vmSystemProperties\ninvoke: refused java\.lang\.SecurityException: Access denied! Invalid access level for requested MBeanServer operation\.\ncreate: refused java\.lang\.SecurityException: Access denied! Invalid access level for requested MBeanServer operation\.\n$'
+      - exec:
+          run: /usr/local/bin/vs-jmx-probe vscontrol Vs-Jmx-Control-e93b5d07a2c8f416
+          expect_exit: 0
+          timeout: 60
+          stdout_matches: '^client: vscontrol\ntarget: non-loopback yes\nconnect: ok\nread: VmName=OpenJDK 64-Bit Server VM serverInfo=Apache Tomcat/9\.0\.116\noperations: jvmtiAgentLoad compilerDirectivesAdd vmSystemProperties\ninvoke: vmVersion=OpenJDK 64-Bit Server VM version 21\.[0-9.+]+-LTS / JDK 21\.[0-9.]+\ncreate: refused java\.lang\.SecurityException: Access denied! Invalid access level for requested MBeanServer operation\.\n$'
