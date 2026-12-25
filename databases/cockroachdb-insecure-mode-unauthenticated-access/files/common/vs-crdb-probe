@@ -1,0 +1,75 @@
+#!/bin/bash
+# Remote-client probe, run inside the target container with the image's own
+# cockroach client and curl against the container's non-loopback address.
+# It never reads the certificates directory, so it holds nothing a network
+# client would not have.
+# Usage: vs-crdb-probe [user password]
+user="${1:-}"
+password="${2:-}"
+
+addr=$(hostname -i 2>/dev/null | awk '{print $1}')
+case "$addr" in
+  ""|127.*|::1) echo "target: non-loopback no"; exit 1 ;;
+esac
+echo "target: non-loopback yes"
+
+for v in $(compgen -e | grep '^COCKROACH_'); do unset "$v"; done
+export COCKROACH_CONNECT_TIMEOUT=10
+cd /tmp || exit 1
+
+query="SELECT current_user || ' admin=' || EXISTS (SELECT 1 FROM system.role_members WHERE \"role\" = 'admin' AND member = current_user)::STRING || ' token=' || token FROM canary WHERE id = 1"
+body='{"database":"vsdemo","execute":true,"statements":[{"sql":"SELECT current_user AS u, token FROM canary WHERE id = 1"}]}'
+
+sql() {
+  /cockroach/cockroach sql "$@" --format=tsv -e "$query" </dev/null 2>&1
+}
+
+reason() {
+  printf '%s\n' "$1" | sed -n -e 's/.*(ERROR: \(.*\) (SQLSTATE.*/\1/p' -e 's/.*ERROR: \(password authentication failed.*\)/\1/p' -e 's/.*: \(tls error.*\)/\1/p' | head -n 1
+}
+
+session() {
+  local label=$1 out
+  shift
+  if out=$(sql "$@"); then
+    echo "$label: ok user=$(printf '%s\n' "$out" | tail -n 1)"
+  else
+    echo "$label: refused reason=$(reason "$out")"
+  fi
+}
+
+flat() {
+  tr -d ' \n' < /tmp/vs-crdb-body
+}
+
+http() {
+  local label=$1 code
+  shift
+  : > /tmp/vs-crdb-body
+  code=$(curl -sk -m 10 -o /tmp/vs-crdb-body -w '%{http_code}' "$@")
+  echo "$label: $code $(flat | sed -e 's/"start":"[^"]*","end":"[^"]*",//' -e "s/$addr/ADDR/g" | head -c 400)"
+}
+
+session "anonymous sql plaintext" --insecure --host="$addr:26257" --user=root --database=vsdemo
+session "anonymous sql tls" --url "postgresql://root@$addr:26257/vsdemo?sslmode=require"
+
+http "anonymous console api http" "http://$addr:8080/_admin/v1/databases"
+http "anonymous console api https" "https://$addr:8080/_admin/v1/databases"
+http "anonymous sql api http" -X POST -H 'Content-Type: application/json' -d "$body" "http://$addr:8080/api/v2/sql/"
+http "anonymous sql api https" -X POST -H 'Content-Type: application/json' -d "$body" "https://$addr:8080/api/v2/sql/"
+
+if [ -n "$user" ]; then
+  session "wrong password sql tls" --url "postgresql://$user:vs-wrong@$addr:26257/vsdemo?sslmode=require"
+  session "password sql tls" --url "postgresql://$user:$password@$addr:26257/vsdemo?sslmode=require"
+  session "password sql plaintext" --url "postgresql://$user:$password@$addr:26257/vsdemo?sslmode=disable"
+  code=$(curl -sk -m 10 -o /tmp/vs-crdb-body -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d "{\"username\":\"$user\",\"password\":\"vs-wrong\"}" "https://$addr:8080/login")
+  echo "wrong password console login: $code"
+  rm -f /tmp/vs-crdb-jar
+  code=$(curl -sk -m 10 -c /tmp/vs-crdb-jar -o /tmp/vs-crdb-body -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d "{\"username\":\"$user\",\"password\":\"$password\"}" "https://$addr:8080/login")
+  echo "password console login: $code"
+  http "session console api https" -b /tmp/vs-crdb-jar "https://$addr:8080/_admin/v1/databases"
+  rm -f /tmp/vs-crdb-jar
+else
+  echo "password: skipped, no password user configured"
+fi
+rm -f /tmp/vs-crdb-body

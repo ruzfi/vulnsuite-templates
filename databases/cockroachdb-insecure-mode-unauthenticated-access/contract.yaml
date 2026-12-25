@@ -1,0 +1,114 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: cockroachdb-insecure-mode-unauthenticated-access
+  summary: >-
+    CockroachDB single-node server started with --insecure, which turns off
+    both authentication and encryption: any network client connects to the
+    SQL port (26257) as the root admin user without a password or
+    certificate, and the DB Console with its admin, status and SQL HTTP APIs
+    (8080) answers anonymous plain-HTTP requests (CWE-306, CWE-319). The
+    patched state is the same image in secure mode, with generated
+    certificates and one SQL user with a password, and nothing else.
+    Verified benignly by a passwordless root startup at the wire level and
+    by reading a seeded canary row over SQL and over the console SQL API.
+  vuln_refs: [VS-MISCONF-COCKROACHDB-UNAUTH]
+  cwe: [CWE-306, CWE-319]
+  severity: critical
+  class: [misconfig, exposure]
+  tags: [cockroachdb, database, unauth, missing-authentication, misconfiguration, config-axis]
+  references:
+    - https://www.cockroachlabs.com/docs/v24.2/cockroach-start-single-node
+    - https://www.cockroachlabs.com/docs/v24.2/security-reference/authentication
+    - https://www.cockroachlabs.com/docs/v24.2/security-reference/transport-layer-security
+    - https://www.cockroachlabs.com/docs/v24.2/ui-overview
+    - https://www.cockroachlabs.com/docs/v24.2/cluster-api
+    - https://cwe.mitre.org/data/definitions/306.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:cockroachdb-unauth-exposure"]
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: image
+  image: cockroachdb/cockroach:v24.2.4
+  digest: sha256:174549965fed07dd2dcc5bf94fec99bcfc143e759330c5ff53ed9c1b32ce4a5a
+
+service:
+  ports:
+    - { container: 8080, protocol: http }
+    - { container: 26257, protocol: tcp, publish: true }
+  healthcheck:
+    tcp: { port: 26257 }
+    timeout: 180s
+
+states:
+  vulnerable:
+    command: ["start-single-node", "--insecure"]
+    overlay:
+      - { src: files/common/vs-seed.sql, dest: /docker-entrypoint-initdb.d/vs-seed.sql, mode: "0644" }
+      - { src: files/common/vs-wait-init, dest: /usr/local/bin/vs-wait-init, mode: "0755" }
+      - { src: files/common/vs-crdb-probe, dest: /usr/local/bin/vs-crdb-probe, mode: "0755" }
+    seed:
+      - run: /usr/local/bin/vs-wait-init
+    verify:
+      - net:
+          port: 26257
+          timeout: 10
+          steps:
+            - send: "\0\0\0#\0\x03\0\0user\0root\0database\0vsdemo\0\0"
+              expect: "^R\\x00\\x00\\x00\\x08\\x00\\x00\\x00\\x00S[\\s\\S]*crdb_version\\x00CockroachDB CCL v24\\.2\\.4 [\\s\\S]*session_authorization\\x00root\\x00[\\s\\S]*Z\\x00\\x00\\x00\\x05I$"
+            - send: "Q\0\0\0(SELECT token FROM canary WHERE id=1\0"
+              expect: "D\\x00\\x00\\x00\\x20\\x00\\x01\\x00\\x00\\x00\\x16vs-canary-9b4d2e7f1a63C\\x00\\x00\\x00\\x0dSELECT 1\\x00Z\\x00\\x00\\x00\\x05I$"
+      - http:
+          path: /_admin/v1/databases
+          status: 200
+          body_matches: '"databases":\s*\[[^\]]*"vsdemo"'
+      - http:
+          method: POST
+          path: /api/v2/sql/
+          headers: { Content-Type: application/json }
+          body: '{"database":"vsdemo","execute":true,"statements":[{"sql":"SELECT current_user AS u, token FROM canary WHERE id = 1"}]}'
+          status: 200
+          body_matches: '"u":\s*"root",\s*"token":\s*"vs-canary-9b4d2e7f1a63"'
+      - exec:
+          run: /usr/local/bin/vs-crdb-probe
+          expect_exit: 0
+          timeout: 120
+          stdout_matches: '^target: non-loopback yes\nanonymous sql plaintext: ok user=root admin=true token=vs-canary-9b4d2e7f1a63\nanonymous sql tls: refused reason=tls error \(server refused TLS connection\)\nanonymous console api http: 200 \{"databases":\["defaultdb","postgres","system","vsdemo"\]\}\nanonymous console api https: 000 \nanonymous sql api http: 200 \{[^\n]*"rows":\[\{"u":"root","token":"vs-canary-9b4d2e7f1a63"\}\][^\n]*\nanonymous sql api https: 000 \npassword: skipped, no password user configured\n$'
+  patched:
+    command: ["start-single-node"]
+    environment:
+      COCKROACH_USER: vsadmin
+      COCKROACH_PASSWORD: vs-4Kq8ZtW2nXr7LmB5
+    overlay:
+      - { src: files/common/vs-seed.sql, dest: /docker-entrypoint-initdb.d/vs-seed.sql, mode: "0644" }
+      - { src: files/common/vs-wait-init, dest: /usr/local/bin/vs-wait-init, mode: "0755" }
+      - { src: files/common/vs-crdb-probe, dest: /usr/local/bin/vs-crdb-probe, mode: "0755" }
+    seed:
+      - run: /usr/local/bin/vs-wait-init
+    verify:
+      - net:
+          port: 26257
+          timeout: 10
+          steps:
+            - send: "\0\0\0#\0\x03\0\0user\0root\0database\0vsdemo\0\0"
+              expect: "^E[\\s\\S]*SERROR\\x00[\\s\\S]*C08P01\\x00[\\s\\S]*Mnode is running secure mode, SSL connection required\\x00\\x00$"
+              expect_absent: "crdb_version|vs-canary"
+      - http:
+          path: /_admin/v1/databases
+          status: 307
+          header_matches: { Location: '^https://[^/]+/_admin/v1/databases$' }
+          body_absent: vsdemo
+      - exec:
+          run: /usr/local/bin/vs-crdb-probe vsadmin vs-4Kq8ZtW2nXr7LmB5
+          expect_exit: 0
+          timeout: 120
+          stdout_matches: '^target: non-loopback yes\nanonymous sql plaintext: refused reason=node is running secure mode, SSL connection required\nanonymous sql tls: refused reason=password authentication failed for user root\nanonymous console api http: 307 [^\n]*\nanonymous console api https: 401 avalidauthenticationcookieisrequired\nanonymous sql api http: 307 [^\n]*\nanonymous sql api https: 401 invalidsessionheader\nwrong password sql tls: refused reason=password authentication failed for user vsadmin\npassword sql tls: ok user=vsadmin admin=true token=vs-canary-9b4d2e7f1a63\npassword sql plaintext: refused reason=node is running secure mode, SSL connection required\nwrong password console login: 401\npassword console login: 200\nsession console api https: 200 \{"databases":\["defaultdb","postgres","system","vsdemo"\]\}\n$'
