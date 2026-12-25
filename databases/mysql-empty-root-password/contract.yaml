@@ -1,0 +1,88 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: mysql-empty-root-password
+  summary: >-
+    MySQL server whose root account has an empty password and may connect
+    from any host (root@'%'), the accounts the official image creates when
+    MYSQL_ALLOW_EMPTY_PASSWORD=yes is set, so any network client logs in as
+    root without a password and holds every privilege on every database,
+    including FILE and GRANT OPTION (CWE-258). The patched state sets
+    MYSQL_ROOT_PASSWORD and nothing else. Verified benignly by a passwordless
+    login at the wire level and by reading a seeded canary row.
+  vuln_refs: [VS-MISCONF-MYSQL-EMPTY-ROOT-PASSWORD]
+  cwe: [CWE-258]
+  severity: high
+  class: [misconfig, exposure]
+  tags: [mysql, oracle, database, unauth, empty-password, misconfiguration, config-axis]
+  references:
+    - https://dev.mysql.com/doc/refman/8.4/en/default-privileges.html
+    - https://dev.mysql.com/doc/refman/8.4/en/caching-sha2-pluggable-authentication.html
+    - https://github.com/docker-library/docs/blob/master/mysql/README.md#mysql_allow_empty_password
+    - https://cwe.mitre.org/data/definitions/258.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:mysql-empty-password"]
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: image
+  image: mysql:8.4.13
+  digest: sha256:40cbe63f35f4ebcf8261d4bf3eceabce8a7d0043fef38b36315206a0c91a60ea
+
+service:
+  ports:
+    - { container: 3306, protocol: tcp }
+  healthcheck:
+    tcp: { port: 3306 }
+    timeout: 180s
+
+states:
+  vulnerable:
+    environment:
+      MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
+    overlay:
+      - { src: files/common/vs-seed.sql, dest: /docker-entrypoint-initdb.d/vs-seed.sql, mode: "0644" }
+      - { src: files/common/vs-mysql-probe, dest: /usr/local/bin/vs-mysql-probe, mode: "0755" }
+    verify:
+      - net:
+          port: 3306
+          timeout: 10
+          steps:
+            - expect: "^J\\x00\\x00\\x00\\x0a8\\.4\\.13\\x00[\\s\\S]+\\x00caching_sha2_password\\x00$"
+            - send: "C\0\0\x01\x09\x02\x08\0\0\0\0\x01!\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0root\0\0vsdemo\0caching_sha2_password\0"
+              expect: "^\\x07\\x00\\x00\\x02\\x00\\x00\\x00\\x02\\x00\\x00\\x00$"
+            - send: "$\0\0\0\x03SELECT token FROM canary WHERE id=1"
+              expect: "\\x17\\x00\\x00\\x04\\x16vs-canary-8c41f6a2d95e\\x05\\x00\\x00\\x05[\\s\\S]\\x00\\x00\\x02\\x00$"
+      - exec:
+          run: /usr/local/bin/vs-mysql-probe
+          expect_exit: 0
+          timeout: 60
+          stdout_matches: '^target: non-loopback yes\nanonymous connect: ok user=root@% version=8\.4\.13\nanonymous account: plugin=caching_sha2_password password=empty super=Y file=Y grant=Y\nanonymous read: ok token=vs-canary-8c41f6a2d95e\npassword: skipped, no password configured\n$'
+  patched:
+    environment:
+      MYSQL_ROOT_PASSWORD: vs-4Rk8WzP2nXc7LdQ5
+    overlay:
+      - { src: files/common/vs-seed.sql, dest: /docker-entrypoint-initdb.d/vs-seed.sql, mode: "0644" }
+      - { src: files/common/vs-mysql-probe, dest: /usr/local/bin/vs-mysql-probe, mode: "0755" }
+    verify:
+      - net:
+          port: 3306
+          timeout: 10
+          steps:
+            - expect: "^J\\x00\\x00\\x00\\x0a8\\.4\\.13\\x00[\\s\\S]+\\x00caching_sha2_password\\x00$"
+            - send: "C\0\0\x01\x09\x02\x08\0\0\0\0\x01!\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0root\0\0vsdemo\0caching_sha2_password\0"
+              expect: "^[\\s\\S]\\x00\\x00\\x02[\\s\\S]\\x15\\x04#28000Access denied for user 'root'@'[0-9a-f.:]+' \\(using password: NO\\)$"
+              expect_absent: "vs-canary"
+      - exec:
+          run: /usr/local/bin/vs-mysql-probe vs-4Rk8WzP2nXc7LdQ5
+          expect_exit: 0
+          timeout: 60
+          stdout_matches: '^target: non-loopback yes\nanonymous connect: refused code=1045 using-password=NO\nwrong password connect: refused code=1045 using-password=YES\npassword connect: ok user=root@% version=8\.4\.13\npassword account: plugin=caching_sha2_password password=set super=Y file=Y grant=Y\npassword read: ok token=vs-canary-8c41f6a2d95e\n$'
