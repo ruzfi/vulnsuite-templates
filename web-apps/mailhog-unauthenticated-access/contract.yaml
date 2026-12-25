@@ -1,0 +1,137 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: mailhog-unauthenticated-access
+  summary: >-
+    MailHog (an SMTP capture tool for development and staging) started without
+    the -auth-file option, which is its default: the web UI and the HTTP API
+    on 8025 need no login, so any network client that reaches the port can
+    list and read every captured message (password reset links, sign-up
+    confirmations, one-time codes) and delete messages (CWE-306). The patched
+    state runs the same build with -auth-file and one bcrypt credential, so
+    every HTTP request without the HTTP Basic credential is answered with 401.
+    Verified benignly by reading a seeded canary message and by reading and
+    deleting one message the probe delivered itself.
+  vuln_refs: [VS-MISCONF-MAILHOG-NOAUTH]
+  cwe: [CWE-306]
+  severity: medium
+  class: [misconfig, exposure]
+  tags: [mailhog, mail, smtp, unauth, missing-authentication, misconfiguration, config-axis, build-from-source, multi-arch]
+  references:
+    - https://github.com/mailhog/MailHog/blob/v1.0.1/docs/Auth.md
+    - https://github.com/mailhog/MailHog/blob/v1.0.1/docs/CONFIG.md
+    - https://github.com/mailhog/MailHog/blob/v1.0.1/docs/APIv2.md
+    - https://github.com/mailhog/MailHog/releases/tag/v1.0.1
+    - https://cwe.mitre.org/data/definitions/306.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:mailhog-panel"]
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: build
+  context: src
+
+requires:
+  arch: [amd64, arm64]
+
+service:
+  ports:
+    - { container: 8025, protocol: http }
+    - { container: 1025, protocol: tcp }
+  healthcheck:
+    tcp: { port: 8025 }
+    timeout: 60s
+
+states:
+  vulnerable:
+    command: ["MailHog"]
+    seed:
+      - run: /usr/local/bin/vs-mailhog-probe --seed
+    verify:
+      - http:
+          method: GET
+          path: /
+          status: 200
+          header_absent: [WWW-Authenticate]
+          body_matches: '<title>MailHog</title>'
+      - http:
+          method: GET
+          path: /api/v2/messages
+          status: 200
+          header_absent: [WWW-Authenticate]
+          body_matches: '^\{"total":1,"count":1,"start":0,"items":\[\{"ID":"[^"]+@mailhog\.example",.*"Subject":\["Reset your password"\].*http://shop\.example/reset/vs-canary-8c41e7d05b3a'
+      - http:
+          method: GET
+          path: "/api/v2/search?kind=to&query=alice@customer.example"
+          status: 200
+          body_matches: '^\{"total":1,"count":1,.*http://shop\.example/reset/vs-canary-8c41e7d05b3a'
+      - http:
+          method: GET
+          path: /api/v1/messages
+          status: 200
+          body_matches: '^\[\{"ID":"[^"]+@mailhog\.example",.*http://shop\.example/reset/vs-canary-8c41e7d05b3a'
+      - exec:
+          run: /usr/local/bin/vs-mailhog-probe
+          expect_exit: 0
+          timeout: 60
+          stdout_matches: '^target: non-loopback yes\nsmtp: probe message queued\nanonymous ui: 200 mailhog page yes\nanonymous list: 200 total 2 canary yes probe yes\nanonymous read: 200 probe yes\nanonymous delete: 200\nanonymous read: 200 probe no\nanonymous list: 200 total 1 canary yes probe no\n$'
+  patched:
+    command: ["MailHog", "-auth-file=/etc/mailhog/auth"]
+    seed:
+      - run: /usr/local/bin/vs-mailhog-probe --seed
+    verify:
+      - http:
+          method: GET
+          path: /
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic$' }
+          body_absent: 'MailHog'
+      - http:
+          method: GET
+          path: /api/v2/messages
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic$' }
+          body_absent: 'vs-canary-8c41e7d05b3a|"total"'
+      - http:
+          method: GET
+          path: "/api/v2/search?kind=to&query=alice@customer.example"
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic$' }
+          body_absent: 'vs-canary-8c41e7d05b3a|"total"'
+      - http:
+          method: GET
+          path: /api/v1/messages
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic$' }
+          body_absent: 'vs-canary-8c41e7d05b3a|"ID"'
+      - http:
+          method: DELETE
+          path: /api/v1/messages
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic$' }
+      - http:
+          method: GET
+          path: /api/v2/messages
+          headers: { Authorization: "Basic dnNhZG1pbjp2cy13cm9uZw==" }
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic$' }
+          body_absent: 'vs-canary-8c41e7d05b3a|"total"'
+      - http:
+          method: GET
+          path: /api/v2/messages
+          headers: { Authorization: "Basic dnNhZG1pbjpWcy1NYWlsaG9nLWY4ZWM3MzU0MjZjYzMxNDY=" }
+          status: 200
+          body_matches: '^\{"total":1,"count":1,"start":0,"items":\[\{"ID":"[^"]+@mailhog\.example",.*"Subject":\["Reset your password"\].*http://shop\.example/reset/vs-canary-8c41e7d05b3a'
+      - exec:
+          run: /usr/local/bin/vs-mailhog-probe --control vsadmin:Vs-Mailhog-f8ec735426cc3146
+          expect_exit: 0
+          timeout: 60
+          stdout_matches: '^target: non-loopback yes\nsmtp: probe message queued\nanonymous ui: 401 challenge "Basic"\nanonymous list: 401 challenge "Basic"\nanonymous read: 401 challenge "Basic"\nanonymous delete: 401 challenge "Basic"\ncontrol list: 200 total 2 canary yes probe yes\ncontrol read: 200 probe yes\ncontrol delete: 200\ncontrol read: 200 probe no\ncontrol list: 200 total 1 canary yes probe no\n$'
