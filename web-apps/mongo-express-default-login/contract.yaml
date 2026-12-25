@@ -1,0 +1,139 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: mongo-express-default-login
+  summary: >-
+    mongo-express whose HTTP basic authentication still uses the pair the
+    project ships, admin / pass. The official image turns basic
+    authentication on and leaves ME_CONFIG_BASICAUTH_USERNAME and
+    ME_CONFIG_BASICAUTH_PASSWORD unset, so config.default.js falls back to
+    that pair and anyone who reaches port 8081 administers the connected
+    MongoDB through the web interface: every database, collection and
+    document, read and write (CWE-1392). The patched state starts the same
+    image with the two variables set to a new user name and a long random
+    password, nothing else. Verified read-only by listing the databases and
+    reading one seeded canary document.
+  vuln_refs: [VS-MISCONF-MONGO-EXPRESS-DEFAULT-LOGIN]
+  cwe: [CWE-1392]
+  severity: high
+  class: [misconfig, default-login]
+  tags: [mongo-express, mongodb, nodejs, database-admin, default-credentials, misconfiguration, config-axis, needs-db, multi-arch]
+  references:
+    - https://github.com/mongo-express/mongo-express/blob/v1.0.2/README.md
+    - https://github.com/mongo-express/mongo-express/blob/v1.0.2/config.default.js
+    - https://github.com/mongo-express/mongo-express-docker
+    - https://hub.docker.com/_/mongo-express
+    - https://cwe.mitre.org/data/definitions/1392.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: custom-only
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+requires:
+  arch: [amd64, arm64]
+
+base:
+  kind: image
+  image: mongo-express:1.0.2
+  digest: sha256:1b23d7976f0210dbec74045c209e52fbb26d29b2e873d6c6fa3d3f0ae32c2a64
+
+service:
+  ports:
+    - { container: 8081, protocol: http }
+  sidecars:
+    - name: mongo
+      image: mongo:8.0.40
+      digest: sha256:409c6c0c62512e19f2b24460e17d5114ed147d555ef4b782d72c902cb816c81c
+      command: ["mongod", "--bind_ip_all", "--wiredTigerCacheSizeGB", "0.25"]
+  healthcheck:
+    http: { path: /, status: 401 }
+    timeout: 180s
+
+states:
+  vulnerable:
+    overlay:
+      - { src: files/common/vs-seed.js, dest: /usr/local/share/vs-seed.js, mode: "0644" }
+    seed:
+      - run: node /usr/local/share/vs-seed.js
+    verify:
+      - http:
+          path: /
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic realm="Authorization Required"$' }
+          body_matches: '^Unauthorized$'
+      - http:
+          path: /
+          headers: { Authorization: "Basic YWRtaW46dnMtd3Jvbmc=" }
+          status: 401
+          body_matches: '^Unauthorized$'
+      - http:
+          path: /
+          headers: { Authorization: "Basic YWRtaW46cGFzcw==" }
+          status: 200
+          header_absent: [WWW-Authenticate]
+          body_matches: '<title>Home - Mongo Express</title>[\s\S]*href="/db/vsdb/"'
+      - http:
+          path: /db/vsdb/canary
+          headers: { Authorization: "Basic YWRtaW46cGFzcw==" }
+          status: 200
+          body_matches: '<title>canary - Mongo Express</title>[\s\S]*vs-canary-4f1c9a7e52d0'
+      - http:
+          path: /db/vsdb/export/canary
+          headers: { Authorization: "Basic YWRtaW46cGFzcw==" }
+          status: 200
+          body_matches: '^\{"_id":"vs-canary","marker":"vs-canary-4f1c9a7e52d0","owner":"vulnsuite"\}\s*$'
+  patched:
+    environment:
+      ME_CONFIG_BASICAUTH_USERNAME: vs-operator
+      ME_CONFIG_BASICAUTH_PASSWORD: "Vs-4mT8qZ2nHc6Rw9Jx3Lp7"
+    overlay:
+      - { src: files/common/vs-seed.js, dest: /usr/local/share/vs-seed.js, mode: "0644" }
+    seed:
+      - run: node /usr/local/share/vs-seed.js
+    verify:
+      - http:
+          path: /
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic realm="Authorization Required"$' }
+          body_matches: '^Unauthorized$'
+      - http:
+          path: /
+          headers: { Authorization: "Basic YWRtaW46cGFzcw==" }
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic realm="Authorization Required"$' }
+          body_matches: '^Unauthorized$'
+          body_absent: Mongo Express
+      - http:
+          path: /db/vsdb/canary
+          headers: { Authorization: "Basic YWRtaW46cGFzcw==" }
+          status: 401
+          body_matches: '^Unauthorized$'
+          body_absent: vs-canary
+      - http:
+          path: /db/vsdb/export/canary
+          headers: { Authorization: "Basic YWRtaW46cGFzcw==" }
+          status: 401
+          body_matches: '^Unauthorized$'
+          body_absent: vs-canary
+      - http:
+          path: /
+          headers: { Authorization: "Basic YWRtaW46VnMtNG1UOHFaMm5IYzZSdzlKeDNMcDc=" }
+          status: 401
+          body_matches: '^Unauthorized$'
+      - http:
+          path: /
+          headers: { Authorization: "Basic dnMtb3BlcmF0b3I6VnMtNG1UOHFaMm5IYzZSdzlKeDNMcDc=" }
+          status: 200
+          header_absent: [WWW-Authenticate]
+          body_matches: '<title>Home - Mongo Express</title>[\s\S]*href="/db/vsdb/"'
+      - http:
+          path: /db/vsdb/export/canary
+          headers: { Authorization: "Basic dnMtb3BlcmF0b3I6VnMtNG1UOHFaMm5IYzZSdzlKeDNMcDc=" }
+          status: 200
+          body_matches: '^\{"_id":"vs-canary","marker":"vs-canary-4f1c9a7e52d0","owner":"vulnsuite"\}\s*$'
