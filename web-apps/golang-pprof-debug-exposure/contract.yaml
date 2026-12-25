@@ -1,0 +1,99 @@
+apiVersion: vulnsuite/v1
+kind: Target
+metadata:
+  id: golang-pprof-debug-exposure
+  summary: >-
+    A Go web service is safe when its profiler stays off the public listener,
+    but a blank import of net/http/pprof registers the /debug/pprof/ handlers
+    on http.DefaultServeMux, and serving that mux publicly hands them to any
+    client without authentication: /debug/pprof/cmdline returns the process
+    arguments (here an upstream token), the goroutine dumps return stacks and
+    profiler labels, the heap profile is downloadable, and /debug/pprof/profile
+    and /trace run for a caller-chosen duration (CWE-489 / CWE-200). Verified
+    by reading canary values back through the cmdline and goroutine endpoints.
+  vuln_refs: [VS-MISCONF-GO-PPROF]
+  cwe: [CWE-489, CWE-200]
+  severity: medium
+  class: [misconfig, exposure]
+  tags: [go, golang, pprof, debug, runtime, info-disclosure, misconfiguration, config-axis]
+  references:
+    - https://pkg.go.dev/net/http/pprof
+    - https://go.dev/doc/diagnostics#profiling
+    - https://cwe.mitre.org/data/definitions/489.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:go-pprof-debug"]
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: build
+  context: src
+  dockerfile: Dockerfile
+
+service:
+  ports: [ { container: 8080, protocol: http } ]
+  healthcheck:
+    http: { path: /healthz, status: 200 }
+    timeout: 60s
+
+states:
+  vulnerable:
+    verify:
+      - http:
+          path: "/api/status"
+          status: 200
+          body_matches: '"service":"ledger-api"'
+      - http:
+          path: "/debug/pprof/cmdline"
+          status: 200
+          body_matches: '^/app/ledger-api\x00-listen\x00:8080\x00-tenant\x00acme-payments\x00-upstream-token\x00VS-PPROF-ARGV-7c1e5a90d2$'
+      - http:
+          path: "/debug/pprof/goroutine?debug=2"
+          status: 200
+          body_matches: 'goroutine \d+ \[[^\]]+\] \{session: "VS-PPROF-LABEL-3fb86d14a7", tenant: "acme-payments"\}:\nmain\.\(\*ledgerWorker\)\.run\('
+      - http:
+          path: "/debug/pprof/goroutine?debug=1"
+          status: 200
+          body_matches: '# labels: \{"session":"VS-PPROF-LABEL-3fb86d14a7", ?"tenant":"acme-payments"\}'
+      - http:
+          path: "/debug/pprof/"
+          status: 200
+          body_matches: '<a href=.?goroutine\?debug=1'
+  patched:
+    overlay:
+      - { src: files/patched/debug.go, dest: debug.go }
+    verify:
+      - http:
+          path: "/api/status"
+          status: 200
+          body_matches: '"service":"ledger-api"'
+      - http:
+          path: "/debug/pprof/cmdline"
+          status: 404
+          body_absent: "VS-PPROF-ARGV"
+      - http:
+          path: "/debug/pprof/goroutine?debug=2"
+          status: 404
+          body_absent: "ledgerWorker"
+      - http:
+          path: "/debug/pprof/goroutine?debug=1"
+          status: 404
+          body_absent: "VS-PPROF-LABEL"
+      - http:
+          path: "/debug/pprof/"
+          status: 404
+          body_absent: "goroutine"
+      - exec:
+          run: "wget -q -T 5 -O - http://127.0.0.1:6060/debug/pprof/cmdline | tr '\\0' ' '"
+          expect_exit: 0
+          stdout_matches: '^/app/ledger-api -listen :8080 -tenant acme-payments -upstream-token VS-PPROF-ARGV-7c1e5a90d2$'
+      - exec:
+          run: "a=$(hostname -i); case \"$a\" in 127.*|'') echo no-address; exit 1;; esac; wget -q -T 5 -O - http://$a:8080/healthz && { wget -T 5 -O - http://$a:6060/debug/pprof/ 2>&1; echo debug-rc=$?; }"
+          expect_exit: 0
+          stdout_matches: '(?s)^ok\n.*[Cc]onnection refused.*debug-rc=1'
