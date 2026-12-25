@@ -1,0 +1,37 @@
+#!/bin/bash
+# vulnsuite launcher, the same file in both states: one Dask scheduler on port
+# 8786 and one worker (a nanny with one worker process) that registers with
+# it. Whether the cluster speaks plain tcp:// or mutual tls:// is read from the
+# Dask configuration, which the contract sets through DASK_* environment
+# variables. When encryption is required and the configured CA file does not
+# exist yet, a private CA and one certificate each for the scheduler, the
+# worker and a client are created; the CA key is deleted once they are signed.
+set -euo pipefail
+
+cfg() { python -c 'import sys, dask, distributed; print(dask.config.get(sys.argv[1]) or "")' "$1"; }
+
+scheme=tcp
+if [ "$(cfg distributed.comm.require-encryption)" = "True" ]; then
+  scheme=tls
+  ca="$(cfg distributed.comm.tls.ca-file)"
+  if [ ! -f "$ca" ]; then
+    dir="$(dirname "$ca")"
+    umask 077
+    mkdir -p "$dir"
+    openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 3650 \
+      -subj "/CN=dask-cluster-ca" -keyout "$dir/ca-key.pem" -out "$ca" 2>/dev/null
+    for name in scheduler worker client; do
+      openssl req -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes \
+        -subj "/CN=dask-$name" -keyout "$dir/$name-key.pem" -out "$dir/$name.csr" 2>/dev/null
+      openssl x509 -req -in "$dir/$name.csr" -CA "$ca" -CAkey "$dir/ca-key.pem" -CAcreateserial \
+        -days 3650 -out "$dir/$name.pem" 2>/dev/null
+      rm "$dir/$name.csr"
+    done
+    rm "$dir/ca-key.pem" "$dir"/*.srl
+  fi
+fi
+
+dask scheduler --host 0.0.0.0 --port 8786 --dashboard-address "${VS_DASHBOARD_ADDRESS:-:8787}" &
+dask worker "$scheme://127.0.0.1:8786" --nworkers 1 --nthreads 2 --no-dashboard &
+wait -n
+exit 1

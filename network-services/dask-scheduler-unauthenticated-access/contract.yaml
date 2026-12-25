@@ -1,0 +1,92 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: dask-scheduler-unauthenticated-access
+  summary: >-
+    A Dask distributed scheduler reachable on its comm port (8786) and its
+    dashboard port (8787) with the default configuration, which has no
+    authentication and no encryption: any network client can connect, read the
+    cluster state and submit Python functions that run in the worker and
+    scheduler processes, which is remote code execution by design (CWE-306).
+    The patched state requires encryption (distributed.comm.require-encryption)
+    with mutual TLS, so the scheduler only talks to peers holding a certificate
+    signed by the cluster CA, and binds the dashboard to loopback. Verified
+    benignly by submitting one function that adds two numbers and reports
+    which process ran it.
+  vuln_refs: [VS-MISCONF-DASK-SCHEDULER-UNAUTH]
+  cwe: [CWE-306]
+  severity: critical
+  class: [misconfig, exposure]
+  tags: [dask, distributed, python, unauth, rce, missing-authentication, misconfiguration, config-axis]
+  references:
+    - https://distributed.dask.org/en/stable/tls.html
+    - https://docs.dask.org/en/stable/deployment-considerations.html
+    - https://docs.dask.org/en/stable/configuration.html
+    - https://distributed.dask.org/en/stable/api.html#distributed.Client.run_on_scheduler
+    - https://cwe.mitre.org/data/definitions/306.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: custom-only
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: build
+  context: src
+  dockerfile: Dockerfile
+
+service:
+  ports:
+    - { container: 8786, protocol: tcp, publish: true }
+    - { container: 8787, protocol: http, publish: true }
+  healthcheck:
+    tcp: { port: 8786 }
+    timeout: 90s
+
+states:
+  vulnerable:
+    verify:
+      - net:
+          port: 8786
+          timeout: 10
+          steps:
+            - expect: "compression[\\s\\S]*pickle-protocol"
+      - http:
+          port: 8787
+          method: GET
+          path: "/json/identity.json"
+          status: 200
+          body_matches: '"type":\s*"Scheduler"[\s\S]*"address":\s*"tcp://[0-9.]+:8786"'
+      - exec:
+          run: /usr/local/bin/vs-dask-probe
+          expect_exit: 0
+          stdout_matches: '^client: anonymous\ntarget: non-loopback yes\nhandshake: the scheduler opens with its plaintext comm handshake\nconnect: scheduler Scheduler identified, workers=1\nscheduler-exec: function ran in the dask scheduler process: yes\nsubmit: function ran in the dask worker process: yes, returned 1337\ncleanup: future released, scheduler task count back to the previous value\ndashboard: 200 scheduler identity served\n$'
+          timeout: 120
+  patched:
+    environment:
+      DASK_DISTRIBUTED__COMM__REQUIRE_ENCRYPTION: "true"
+      DASK_DISTRIBUTED__COMM__TLS__CA_FILE: /var/lib/dask/tls/ca.pem
+      DASK_DISTRIBUTED__COMM__TLS__SCHEDULER__CERT: /var/lib/dask/tls/scheduler.pem
+      DASK_DISTRIBUTED__COMM__TLS__SCHEDULER__KEY: /var/lib/dask/tls/scheduler-key.pem
+      DASK_DISTRIBUTED__COMM__TLS__WORKER__CERT: /var/lib/dask/tls/worker.pem
+      DASK_DISTRIBUTED__COMM__TLS__WORKER__KEY: /var/lib/dask/tls/worker-key.pem
+      VS_DASHBOARD_ADDRESS: "127.0.0.1:8787"
+    verify:
+      - tcp:
+          port: 8787
+          closed: true
+      - exec:
+          run: /usr/local/bin/vs-dask-probe
+          expect_exit: 0
+          stdout_matches: '^client: anonymous\ntarget: non-loopback yes\nhandshake: no plaintext comm handshake offered \(0 bytes\)\nconnect: failed, no comm established over tcp \(\w+\)\ntls-no-certificate: rejected by the scheduler, alert TLSV13_ALERT_CERTIFICATE_REQUIRED\ntls-untrusted-certificate: rejected by the scheduler, alert TLSV1_ALERT_UNKNOWN_CA\ndashboard: not listening on the network address\n$'
+          timeout: 120
+      - exec:
+          run: /usr/local/bin/vs-dask-probe --tls-dir /var/lib/dask/tls
+          expect_exit: 0
+          stdout_matches: '^client: mutual-tls\ntarget: non-loopback yes\nhandshake: no plaintext comm handshake offered \(0 bytes\)\nconnect: scheduler Scheduler identified, workers=1\nscheduler-exec: function ran in the dask scheduler process: yes\nsubmit: function ran in the dask worker process: yes, returned 1337\ncleanup: future released, scheduler task count back to the previous value\ndashboard: not listening on the network address\n$'
+          timeout: 120
