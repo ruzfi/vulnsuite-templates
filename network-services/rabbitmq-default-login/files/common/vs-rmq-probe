@@ -1,0 +1,93 @@
+#!/usr/bin/env escript
+%% Logs in to the management API (15672) and to AMQP 0-9-1 (5672) with one
+%% account, once over loopback and once over the container's non-loopback
+%% address, and prints one line per attempt. Run inside the target container.
+%% Usage: vs-rmq-probe [user password]   (default: guest guest)
+
+main([User, Pass]) -> run(User, Pass);
+main(_) -> run("guest", "guest").
+
+run(User, Pass) ->
+    Ext = external_addr(),
+    io:format("target: non-loopback ~s~n", [case Ext of none -> "no"; _ -> "yes" end]),
+    case Ext of
+        none -> halt(1);
+        _ -> ok
+    end,
+    lists:foreach(
+      fun({Label, Addr}) ->
+              io:format("http ~s ~s: ~s~n", [Label, User, http(Addr, User, Pass)]),
+              io:format("amqp ~s ~s: ~s~n", [Label, User, amqp(Addr, User, Pass)])
+      end,
+      [{"loopback", {127, 0, 0, 1}}, {"non-loopback", Ext}]).
+
+external_addr() ->
+    {ok, Ifs} = inet:getifaddrs(),
+    Addrs = [A || {_, Opts} <- Ifs, {addr, A = {B, _, _, _}} <- Opts, B =/= 127],
+    case Addrs of
+        [First | _] -> First;
+        [] -> none
+    end.
+
+http(Addr, User, Pass) ->
+    {ok, S} = gen_tcp:connect(Addr, 15672, [binary, {active, false}, {packet, raw}], 5000),
+    Auth = base64:encode_to_string(User ++ ":" ++ Pass),
+    ok = gen_tcp:send(S, ["GET /api/overview HTTP/1.1\r\nHost: vs-probe\r\nAuthorization: Basic ",
+                          Auth, "\r\nConnection: close\r\n\r\n"]),
+    Resp = recv_all(S, <<>>),
+    gen_tcp:close(S),
+    [StatusLine | _] = binary:split(Resp, <<"\r\n">>),
+    [_, Status | _] = binary:split(StatusLine, <<" ">>, [global]),
+    Detail =
+        case re:run(Resp, <<"\"rabbitmq_version\":\"([^\"]+)\"">>, [{capture, [1], binary}]) of
+            {match, [V]} -> [<<"overview rabbitmq_version=">>, V];
+            nomatch ->
+                case re:run(Resp, <<"\"reason\":\"([^\"]+)\"">>, [{capture, [1], binary}]) of
+                    {match, [R]} -> [<<"reason=">>, R];
+                    nomatch -> <<"no detail">>
+                end
+        end,
+    [Status, <<" ">>, Detail].
+
+recv_all(S, Acc) ->
+    case gen_tcp:recv(S, 0, 10000) of
+        {ok, Data} -> recv_all(S, <<Acc/binary, Data/binary>>);
+        {error, _} -> Acc
+    end.
+
+amqp(Addr, User, Pass) ->
+    {ok, S} = gen_tcp:connect(Addr, 5672, [binary, {active, false}, {packet, raw}], 5000),
+    ok = gen_tcp:send(S, <<"AMQP", 0, 0, 9, 1>>),
+    {ok, {10, 10, _}} = recv_method(S),
+    CapName = <<"authentication_failure_close">>,
+    Caps = <<(byte_size(CapName)):8, CapName/binary, $t, 1>>,
+    PropName = <<"capabilities">>,
+    Props = <<(byte_size(PropName)):8, PropName/binary, $F, (byte_size(Caps)):32, Caps/binary>>,
+    Sasl = iolist_to_binary([0, User, 0, Pass]),
+    Payload = <<10:16, 11:16, (byte_size(Props)):32, Props/binary, 5, "PLAIN",
+                (byte_size(Sasl)):32, Sasl/binary, 5, "en_US">>,
+    ok = gen_tcp:send(S, <<1, 0:16, (byte_size(Payload)):32, Payload/binary, 16#CE>>),
+    Result =
+        case recv_method(S) of
+            {ok, {10, 30, _}} ->
+                "connection.tune, login accepted";
+            {ok, {10, 50, <<Code:16, Len:8, Text:Len/binary, _/binary>>}} ->
+                io_lib:format("connection.close ~b ~s", [Code, Text]);
+            {ok, {Class, Method, _}} ->
+                io_lib:format("unexpected method ~b.~b", [Class, Method]);
+            {error, Reason} ->
+                io_lib:format("no answer (~p)", [Reason])
+        end,
+    gen_tcp:close(S),
+    Result.
+
+recv_method(S) ->
+    case gen_tcp:recv(S, 7, 15000) of
+        {ok, <<1, 0:16, Size:32>>} ->
+            case gen_tcp:recv(S, Size + 1, 15000) of
+                {ok, <<Class:16, Method:16, Rest/binary>>} -> {ok, {Class, Method, Rest}};
+                Other -> {error, Other}
+            end;
+        {ok, Other} -> {error, {bad_frame, Other}};
+        {error, Reason} -> {error, Reason}
+    end.
