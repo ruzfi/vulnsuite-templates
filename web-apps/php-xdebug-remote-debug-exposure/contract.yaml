@@ -1,0 +1,79 @@
+apiVersion: vulnsuite/v1
+kind: Target
+metadata:
+  id: php-xdebug-remote-debug-exposure
+  summary: >-
+    Xdebug is a development tool, but a PHP site that ships it with step
+    debugging on and xdebug.discover_client_host enabled lets any visitor start
+    a debugging session: a request carrying XDEBUG_SESSION_START makes the
+    server open a DBGp connection to the address named in X-Forwarded-For (or
+    the client address), and the DBGp eval command then runs arbitrary PHP
+    (CWE-489). Verified by an in-container DBGp client that evaluates a
+    harmless expression in the Apache worker.
+  vuln_refs: [VS-MISCONF-PHP-XDEBUG]
+  cwe: [CWE-489]
+  severity: critical
+  class: [misconfig]
+  tags: [php, xdebug, apache, debug, dbgp, rce, misconfiguration, config-axis]
+  references:
+    - https://xdebug.org/docs/all_settings#discover_client_host
+    - https://xdebug.org/docs/all_settings#mode
+    - https://xdebug.org/docs/step_debug
+    - https://xdebug.org/docs/dbgp
+    - https://github.com/vulhub/vulhub/tree/master/php/xdebug-rce
+    - https://cwe.mitre.org/data/definitions/489.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:CVE-2015-10141"]
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: build
+  context: build
+  dockerfile: Dockerfile
+
+service:
+  ports: [ { container: 80, protocol: http } ]
+  healthcheck:
+    http: { path: /index.php, status: 200 }
+    timeout: 90s
+
+states:
+  vulnerable:
+    verify:
+      - http:
+          method: GET
+          path: "/index.php"
+          status: 200
+          body_matches: "stock-total=6"
+          header_absent: [Set-Cookie]
+      - exec:
+          run: "php -n /opt/vs/dbgp_probe.php"
+          expect_exit: 0
+          stdout_matches: '(?s)control: connect-back=none http=200 page=served session-cookie=none\n.*trigger: connect-back=yes engine=3\.5\.3 file=file:///var/www/html/index\.php eval=d3da7eadf0391e78d48bbc571f1e8cb8:apache2handler http=200 page=served session-cookie=set'
+          timeout: 60
+  patched:
+    overlay:
+      - { src: files/patched/xdebug.ini, dest: xdebug.ini }
+    verify:
+      - http:
+          method: GET
+          path: "/index.php"
+          status: 200
+          body_matches: "stock-total=6"
+          header_absent: [Set-Cookie]
+      - exec:
+          run: "php -n /opt/vs/dbgp_probe.php"
+          expect_exit: 0
+          stdout_matches: '(?s)control: connect-back=none http=200 page=served session-cookie=none\n.*trigger: connect-back=none http=200 page=served session-cookie=none'
+          timeout: 60
+      - exec:
+          run: "php -r 'printf(\"xdebug=%s modes=[%s]\", phpversion(\"xdebug\"), implode(\",\", xdebug_info(\"mode\")));'"
+          expect_exit: 0
+          stdout_matches: 'xdebug=3\.5\.3 modes=\[\]$'
