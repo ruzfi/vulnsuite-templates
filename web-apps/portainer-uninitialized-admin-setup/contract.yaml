@@ -1,0 +1,126 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: portainer-uninitialized-admin-setup
+  summary: >-
+    Portainer CE reachable from the network before its first administrator has
+    been created. The setup endpoint POST /api/users/admin/init needs no
+    credentials while no administrator exists, so whoever calls it first
+    chooses the administrator name and password and owns the instance, with
+    every container environment later attached to it (CWE-306, CWE-1188).
+    Portainer 2.11.1 exits five minutes after start when nobody completed the
+    setup, and the restart policy of the usual deployment starts it again, so
+    the setup stays open. The patched state starts the same image with
+    --admin-password, which creates the administrator at boot, so the setup
+    endpoint refuses. Verified read-only through the public status of the
+    setup step, never by claiming the account on the vulnerable state.
+  vuln_refs: [VS-MISCONF-PORTAINER-ADMIN-INIT]
+  cwe: [CWE-306, CWE-1188]
+  severity: critical
+  class: [misconfig]
+  tags: [portainer, go, docker, container-management, unauth, account-takeover, misconfiguration, config-axis, multi-arch]
+  references:
+    - https://docs.portainer.io/advanced/cli
+    - https://docs.portainer.io/start/install-ce/server/docker/linux
+    - https://github.com/portainer/portainer/releases/tag/2.11.1
+    - https://github.com/portainer/portainer/blob/2.11.1/api/http/handler/users/admin_init.go
+    - https://github.com/portainer/portainer/blob/2.11.1/api/http/handler/users/admin_check.go
+    - https://github.com/portainer/portainer/blob/2.11.1/api/adminmonitor/admin_monitor.go
+    - https://docs.docker.com/engine/containers/start-containers-automatically/
+    - https://cwe.mitre.org/data/definitions/306.html
+    - https://cwe.mitre.org/data/definitions/1188.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:portainer-init-deploy"]
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+requires:
+  arch: [amd64, arm64]
+
+base:
+  kind: build
+  context: src
+  dockerfile: Dockerfile
+
+service:
+  ports:
+    - { container: 9000, protocol: http }
+  healthcheck:
+    http: { path: /api/status, status: 200 }
+    timeout: 90s
+
+states:
+  vulnerable:
+    verify:
+      - http:
+          path: /api/status
+          status: 200
+          body_matches: '^\{"Version":"2\.11\.1"'
+      - http:
+          method: GET
+          path: /api/users/admin/check
+          status: 404
+          header_matches: { Content-Type: '^application/json' }
+          body_matches: '"message":"No administrator account found inside the database"'
+      - http:
+          method: POST
+          path: /api/auth
+          headers: { Content-Type: "application/json" }
+          body: '{"Username":"admin","Password":"Vs-Portainer-7c41e9a2d05b83f6"}'
+          status: 422
+          body_matches: '"message":"Invalid credentials"'
+          body_absent: '"jwt"'
+      - http:
+          method: POST
+          path: /api/users/admin/init
+          headers: { Content-Type: "application/json" }
+          body: '{"Username":"vsprobe","Password":""}'
+          status: 400
+          body_matches: '"details":"Invalid password"'
+      - http:
+          method: GET
+          path: /api/users/admin/check
+          status: 404
+          body_matches: '"message":"No administrator account found inside the database"'
+  patched:
+    command: ["--admin-password=$2y$10$yF53MZ97DQiGSFeZmmtiDeBXH74Jlkm5m7o6TME37oP3NFpkUtz7y"]
+    verify:
+      - http:
+          path: /api/status
+          status: 200
+          body_matches: '^\{"Version":"2\.11\.1"'
+      - http:
+          method: GET
+          path: /api/users/admin/check
+          status: 204
+          body_absent: 'No administrator account found'
+      - http:
+          method: POST
+          path: /api/users/admin/init
+          headers: { Content-Type: "application/json" }
+          body: '{"Username":"vsprobe","Password":"Vs-Probe-Not-Created-91c2"}'
+          status: 409
+          body_matches: '"details":"An administrator user already exists"'
+          body_absent: '"Id"'
+      - http:
+          method: POST
+          path: /api/auth
+          headers: { Content-Type: "application/json" }
+          body: '{"Username":"vsprobe","Password":"Vs-Probe-Not-Created-91c2"}'
+          status: 422
+          body_matches: '"message":"Invalid credentials"'
+          body_absent: '"jwt"'
+      - http:
+          method: POST
+          path: /api/auth
+          headers: { Content-Type: "application/json" }
+          body: '{"Username":"admin","Password":"Vs-Portainer-7c41e9a2d05b83f6"}'
+          status: 200
+          body_matches: '^\{"jwt":"eyJ'

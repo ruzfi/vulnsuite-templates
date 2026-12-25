@@ -1,0 +1,9 @@
+#!/bin/busybox sh
+trap 'kill "$pid" 2>/dev/null; exit 0' TERM INT
+while :; do
+  /portainer "$@" &
+  pid=$!
+  wait "$pid"
+  echo "vs-restart-always: portainer exited with status $?, starting it again"
+  /bin/busybox sleep 1
+done
