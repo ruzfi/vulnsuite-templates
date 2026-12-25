@@ -1,0 +1,26 @@
+#!/usr/bin/perl
+# Minimal ReQL client for the client driver port (28015), using the legacy
+# V0_4 handshake (authorization key = admin password) and the JSON protocol.
+# Usage: vs-reql <host> <key> <query-json>...
+# Prints the handshake result, then one "r: <response json>" line per query.
+use strict;
+use warnings;
+use IO::Socket::INET;
+
+my ($host, $key, @queries) = @ARGV;
+my $s = IO::Socket::INET->new(PeerAddr => $host, PeerPort => 28015, Timeout => 10)
+  or do { print "connect: failed\n"; exit 3 };
+print $s pack('V', 0x400c2d20) . pack('V', length $key) . $key . pack('V', 0x7e6970c7);
+my $r = '';
+while (read($s, my $c, 1)) { last if $c eq "\0"; $r .= $c; }
+$r =~ s/\s+$//;
+print "handshake: $r\n";
+exit 2 unless $r eq 'SUCCESS';
+my $token = 0;
+for my $q (@queries) {
+  $token++;
+  print $s pack('Q<', $token) . pack('V', length $q) . $q;
+  read($s, my $h, 12) == 12 or do { print "r: short read\n"; exit 4 };
+  read($s, my $b, unpack('V', substr($h, 8)));
+  print "r: $b\n";
+}

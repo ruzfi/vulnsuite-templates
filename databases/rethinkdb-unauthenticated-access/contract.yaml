@@ -1,0 +1,92 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: rethinkdb-unauthenticated-access
+  summary: >-
+    RethinkDB started as shipped and bound to every interface: the admin
+    user has an empty password and the web administration UI (8080) has no
+    authentication at all, so any client that reaches the UI's query
+    endpoint or the client driver port (28015) is the administrator and can
+    read and modify every table (CWE-306). The patched state starts the same
+    image with --initial-password and --no-http-admin, nothing else.
+    Verified benignly by reading a seeded canary document through the web
+    UI's /ajax/reql/ endpoint and through the driver port, and by writing,
+    reading back and deleting one probe document.
+  vuln_refs: [VS-MISCONF-RETHINKDB-UNAUTH]
+  cwe: [CWE-306]
+  severity: high
+  class: [misconfig, exposure]
+  tags: [rethinkdb, database, unauth, missing-authentication, misconfiguration, admin-console, config-axis]
+  references:
+    - https://rethinkdb.com/docs/security/
+    - https://rethinkdb.com/docs/permissions-and-accounts/
+    - https://rethinkdb.com/docs/cli-options/
+    - https://hub.docker.com/_/rethinkdb
+    - https://cwe.mitre.org/data/definitions/306.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:rethinkdb-admin-console"]
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: image
+  image: rethinkdb:2.4.4-bookworm-slim
+  digest: sha256:f8d398858e302959d350766eb940df4976359f5e3f49d4cc079625ad218eb916
+
+service:
+  ports:
+    - { container: 8080, protocol: http }
+    - { container: 28015, protocol: tcp, publish: true }
+  healthcheck:
+    tcp: { port: 28015 }
+    timeout: 120s
+
+states:
+  vulnerable:
+    overlay:
+      - { src: files/common/vs-reql, dest: /usr/local/bin/vs-reql, mode: "0755" }
+      - { src: files/common/vs-seed.sh, dest: /opt/vulnsuite/vs-seed.sh, mode: "0755" }
+      - { src: files/common/vs-rethink-probe, dest: /usr/local/bin/vs-rethink-probe, mode: "0755" }
+    seed:
+      - run: /opt/vulnsuite/vs-seed.sh
+    verify:
+      - http:
+          method: POST
+          path: /ajax/reql/open-new-connection
+          status: 200
+          body_matches: '^[A-Za-z0-9+/]{22}==$'
+      - exec:
+          run: /usr/local/bin/vs-rethink-probe
+          expect_exit: 0
+          timeout: 60
+          stdout_matches: '^target: non-loopback yes\nweb connection: ok\nweb read: ok token=vs-canary-b7e2c94d1f06\ndriver anonymous: ok token=vs-canary-b7e2c94d1f06\ndriver write: ok readback=1337 deleted=1 rows-left=1\ndriver password: skipped, no password configured\n$'
+  patched:
+    command:
+      - rethinkdb
+      - --bind
+      - all
+      - --initial-password
+      - vs-8Kd3WqP6zTn5RmY2
+      - --no-http-admin
+    overlay:
+      - { src: files/common/vs-reql, dest: /usr/local/bin/vs-reql, mode: "0755" }
+      - { src: files/common/vs-seed.sh, dest: /opt/vulnsuite/vs-seed.sh, mode: "0755" }
+      - { src: files/common/vs-rethink-probe, dest: /usr/local/bin/vs-rethink-probe, mode: "0755" }
+    seed:
+      - run: /opt/vulnsuite/vs-seed.sh vs-8Kd3WqP6zTn5RmY2
+    verify:
+      - tcp:
+          port: 8080
+          closed: true
+      - exec:
+          run: /usr/local/bin/vs-rethink-probe vs-8Kd3WqP6zTn5RmY2
+          expect_exit: 0
+          timeout: 60
+          stdout_matches: '^target: non-loopback yes\nweb connection: error curl-exit=7\ndriver anonymous: error handshake: ERROR: Incorrect authorization key\.\ndriver wrong password: error handshake: ERROR: Incorrect authorization key\.\ndriver password: ok token=vs-canary-b7e2c94d1f06\ndriver leftovers: ok rows=1\n$'
