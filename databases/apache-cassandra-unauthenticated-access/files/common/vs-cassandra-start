@@ -1,0 +1,43 @@
+#!/bin/bash
+# Sets the cassandra.yaml keys named on the command line, seeds the node once
+# on a loopback-only first start, then hands over to the image's entrypoint.
+# With PasswordAuthenticator the seed step also replaces the built-in
+# cassandra/cassandra superuser by VS_SUPERUSER / VS_SUPERUSER_PASSWORD.
+set -eu
+conf=/etc/cassandra/cassandra.yaml
+for kv in "$@"; do
+  key=${kv%%=*}
+  value=${kv#*=}
+  sed -i "/^$key:/d" "$conf"
+  echo "$key: $value" >> "$conf"
+done
+
+cql() { cqlsh --no-color --request-timeout=60 "$@" 127.0.0.1 9042; }
+
+if [ ! -e /var/lib/cassandra/.vs-seeded ]; then
+  CASSANDRA_RPC_ADDRESS=127.0.0.1 docker-entrypoint.sh cassandra -f &
+  pid=$!
+  if grep -q '^authenticator: PasswordAuthenticator' "$conf"; then
+    until cql -u cassandra -p cassandra -e "CREATE ROLE IF NOT EXISTS \"$VS_SUPERUSER\" WITH SUPERUSER = true AND LOGIN = true AND PASSWORD = '$VS_SUPERUSER_PASSWORD';" >/dev/null 2>&1; do
+      kill -0 "$pid"
+      sleep 3
+    done
+    auth=(-u "$VS_SUPERUSER" -p "$VS_SUPERUSER_PASSWORD")
+    until cql "${auth[@]}" -e "DROP ROLE IF EXISTS cassandra;" >/dev/null 2>&1; do
+      kill -0 "$pid"
+      sleep 3
+    done
+  else
+    auth=()
+    until cql -e "SELECT now() FROM system.local;" >/dev/null 2>&1; do
+      kill -0 "$pid"
+      sleep 3
+    done
+  fi
+  cql "${auth[@]}" -f /usr/local/share/vs-seed.cql
+  nodetool drain
+  nodetool stopdaemon >/dev/null 2>&1 || true
+  wait "$pid" || true
+  touch /var/lib/cassandra/.vs-seeded
+fi
+exec docker-entrypoint.sh cassandra -f

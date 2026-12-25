@@ -1,0 +1,55 @@
+#!/bin/bash
+# Remote-client probe, run inside the target container with the image's own
+# cqlsh against the container's non-loopback address on the native port.
+# Usage: vs-cql-probe [superuser superuser-password]
+user="${1:-}"
+password="${2:-}"
+
+addr=$(hostname -i 2>/dev/null | awk '{print $1}')
+case "$addr" in
+  ""|127.*|::1) echo "target: non-loopback no"; exit 1 ;;
+esac
+echo "target: non-loopback yes"
+
+creds=()
+q() { HOME=/nonexistent cqlsh --no-color --connect-timeout=15 --request-timeout=30 "${creds[@]}" "$addr" 9042 -e "$1" 2>&1; }
+cell() { awk '/^-+(\+-+)*$/ { getline; sub(/^ +/, ""); sub(/ +$/, ""); print; exit }'; }
+reason() {
+  case "$1" in
+    *'message="'*) printf '%s\n' "$1" | sed -n 's/.*message="\([^"]*\)".*/\1/p' | head -n 1 ;;
+    *) printf '%s\n' "$1" | sed -n "s/.*AuthenticationFailed('\(.*\)')}).*/\1/p" | head -n 1 ;;
+  esac
+}
+setting() { q "SELECT value FROM system_views.settings WHERE name = '$1';" | cell; }
+
+session() {
+  local label=$1 out id
+  if ! out=$(q "SELECT release_version FROM system.local;"); then
+    echo "$label connect: refused reason=$(reason "$out")"
+    return
+  fi
+  echo "$label connect: ok authenticator=$(setting authenticator) authorizer=$(setting authorizer)"
+  echo "$label read: ok secret=$(q "SELECT secret FROM vsdemo.canary WHERE id = 1;" | cell)"
+  if [ "$label" = anonymous ]; then
+    id=vs-probe-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')
+    q "INSERT INTO vsdemo.scratch (id, note) VALUES ('$id', 'written without credentials');" >/dev/null
+    out=$(q "SELECT note FROM vsdemo.scratch WHERE id = '$id';" | cell)
+    q "DELETE FROM vsdemo.scratch WHERE id = '$id';" >/dev/null
+    echo "$label write: ok note=$out rows-left=$(q "SELECT count(*) FROM vsdemo.scratch;" | cell)"
+  fi
+  if [ "$label" = password ]; then
+    echo "$label roles: $(q "SELECT role, is_superuser FROM system_auth.roles;" | awk '/^-+(\+-+)*$/ { f = 1; next } f && NF == 0 { exit } f { gsub(/ /, ""); printf "%s%s", s, $0; s = "," }')"
+  fi
+}
+
+session anonymous
+if [ -n "$password" ]; then
+  creds=(-u cassandra -p cassandra)
+  session "default login"
+  creds=(-u "$user" -p vs-wrong)
+  session "wrong password"
+  creds=(-u "$user" -p "$password")
+  session password
+else
+  echo "password: skipped, authentication is not enabled"
+fi
