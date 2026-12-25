@@ -1,0 +1,189 @@
+#!/usr/local/bin/python
+import os
+
+for name in list(os.environ):
+    if name.startswith("DASK_"):
+        del os.environ[name]
+
+import argparse
+import json
+import socket
+import ssl
+import subprocess
+import tempfile
+import time
+import urllib.error
+import urllib.request
+
+from distributed import Client, Security
+
+PORT = 8786
+DASHBOARD_PORT = 8787
+
+
+def target_address():
+    probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        probe.connect(("192.0.2.1", 9))
+        return probe.getsockname()[0]
+    finally:
+        probe.close()
+
+
+def cmdline(pid):
+    try:
+        with open(f"/proc/{pid}/cmdline", "rb") as fh:
+            return fh.read().split(b"\0")
+    except OSError:
+        return []
+
+
+def is_dask(pid, role):
+    words = cmdline(pid)
+    return any(word.endswith(b"/dask") for word in words) and role.encode() in words
+
+
+def plaintext_handshake(host):
+    with socket.create_connection((host, PORT), timeout=5) as sock:
+        sock.settimeout(3)
+        data = b""
+        try:
+            while b"pickle-protocol" not in data and len(data) < 4096:
+                chunk = sock.recv(4096)
+                if not chunk:
+                    break
+                data += chunk
+        except socket.timeout:
+            pass
+    if b"pickle-protocol" in data and b"compression" in data:
+        return "the scheduler opens with its plaintext comm handshake"
+    return "no plaintext comm handshake offered (%d bytes)" % len(data)
+
+
+def tls_attempt(host, cert=None, key=None):
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE
+    if cert:
+        ctx.load_cert_chain(cert, key)
+    try:
+        with socket.create_connection((host, PORT), timeout=5) as raw:
+            with ctx.wrap_socket(raw) as tls:
+                tls.settimeout(5)
+                data = tls.recv(4096)
+                return "session established, %d bytes read" % len(data)
+    except ssl.SSLError as exc:
+        return "rejected by the scheduler, alert %s" % (exc.reason or exc)
+    except socket.timeout:
+        return "session established, no alert"
+    except OSError as exc:
+        return "failed, %s" % type(exc).__name__
+
+
+def untrusted_certificate(tmp):
+    cert = os.path.join(tmp, "cert.pem")
+    key = os.path.join(tmp, "key.pem")
+    subprocess.run(
+        ["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1",
+         "-nodes", "-days", "1", "-subj", "/CN=dask-client", "-keyout", key, "-out", cert],
+        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    return cert, key
+
+
+def probe_task(a, b):
+    import os
+
+    return {"sum": a + b, "pid": os.getpid(), "ppid": os.getppid()}
+
+
+def scheduler_task(dask_scheduler=None):
+    import os
+
+    return {"pid": os.getpid(), "tasks": len(dask_scheduler.tasks)}
+
+
+def use_cluster(client):
+    info = client.scheduler_info()
+    print("connect: scheduler %s identified, workers=%d" % (info["type"], len(info["workers"])))
+    before = client.run_on_scheduler(scheduler_task)
+    in_scheduler = before["pid"] != os.getpid() and is_dask(before["pid"], "scheduler")
+    print("scheduler-exec: function ran in the dask scheduler process: %s" % ("yes" if in_scheduler else "no"))
+    future = client.submit(probe_task, 1300, 37, pure=False)
+    result = future.result(timeout=30)
+    in_worker = result["pid"] != os.getpid() and is_dask(result["ppid"], "worker")
+    print("submit: function ran in the dask worker process: %s, returned %d" % ("yes" if in_worker else "no", result["sum"]))
+    future.release()
+    del future
+    left = None
+    deadline = time.time() + 10
+    while time.time() < deadline:
+        left = client.run_on_scheduler(scheduler_task)["tasks"]
+        if left == before["tasks"]:
+            break
+        time.sleep(0.2)
+    print("cleanup: future released, scheduler task count %s" % ("back to the previous value" if left == before["tasks"] else "changed"))
+    return in_scheduler and in_worker and result["sum"] == 1337 and left == before["tasks"]
+
+
+def dashboard(host):
+    url = "http://%s:%d/json/identity.json" % (host, DASHBOARD_PORT)
+    try:
+        with urllib.request.urlopen(url, timeout=5) as resp:
+            body = json.loads(resp.read().decode())
+            if resp.status == 200 and body.get("type") == "Scheduler":
+                return "200 scheduler identity served"
+            return "%d unexpected body" % resp.status
+    except urllib.error.HTTPError as exc:
+        return "%d" % exc.code
+    except urllib.error.URLError as exc:
+        if isinstance(exc.reason, ConnectionRefusedError):
+            return "not listening on the network address"
+        return "failed, %s" % type(exc.reason).__name__
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--tls-dir", default="")
+    args = parser.parse_args()
+
+    host = target_address()
+    print("client: %s" % ("mutual-tls" if args.tls_dir else "anonymous"))
+    print("target: non-loopback %s" % ("no" if host.startswith("127.") else "yes"))
+    print("handshake: %s" % plaintext_handshake(host))
+
+    if args.tls_dir:
+        address = "tls://%s:%d" % (host, PORT)
+        security = Security(
+            require_encryption=True,
+            tls_ca_file=os.path.join(args.tls_dir, "ca.pem"),
+            tls_client_cert=os.path.join(args.tls_dir, "client.pem"),
+            tls_client_key=os.path.join(args.tls_dir, "client-key.pem"),
+        )
+    else:
+        address = "tcp://%s:%d" % (host, PORT)
+        security = Security(require_encryption=False)
+
+    ok = False
+    try:
+        client = Client(address, security=security, timeout=8)
+    except OSError as exc:
+        print("connect: failed, no comm established over %s (%s)" % (address.split(":")[0], type(exc).__name__))
+    else:
+        try:
+            client.wait_for_workers(1, timeout=60)
+            ok = use_cluster(client)
+        finally:
+            client.close()
+
+    if not args.tls_dir and not ok:
+        print("tls-no-certificate: %s" % tls_attempt(host))
+        with tempfile.TemporaryDirectory() as tmp:
+            cert, key = untrusted_certificate(tmp)
+            print("tls-untrusted-certificate: %s" % tls_attempt(host, cert, key))
+
+    print("dashboard: %s" % dashboard(host))
+
+
+if __name__ == "__main__":
+    main()
