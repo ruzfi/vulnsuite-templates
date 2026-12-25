@@ -1,0 +1,81 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: samba-anonymous-share-access
+  summary: >-
+    A Samba file server with "map to guest = Bad User" and a share marked
+    "guest ok = yes" and "read only = no" lets any client that can reach TCP
+    port 445 list, read and write the share's files with no account: an
+    anonymous session or any unknown user name is mapped to the guest account.
+    Verified benignly by reading a canary file and writing, reading back and
+    deleting a small probe file as a guest.
+  vuln_refs: [VS-MISCONF-SAMBA-GUEST-SHARE]
+  cwe: [CWE-284, CWE-306]
+  severity: high
+  class: [misconfig]
+  tags: [samba, smb, guest, anonymous, unauth, file-read, file-write, misconfiguration, config-axis]
+  references:
+    - https://www.samba.org/samba/docs/current/man-html/smb.conf.5.html
+    - https://wiki.samba.org/index.php/Setting_up_Samba_as_a_Standalone_Server
+    - https://cwe.mitre.org/data/definitions/306.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:smb-shares"]
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: build
+  context: src
+  dockerfile: Dockerfile
+
+service:
+  ports:
+    - { container: 445, protocol: tcp }
+  healthcheck:
+    tcp: { port: 445 }
+    timeout: 60s
+
+states:
+  vulnerable:
+    verify:
+      - exec:
+          run: "vs-smb-probe"
+          expect_exit: 0
+          stdout_matches: '^shares: vs-share\nlist: vs-canary\.txt\nread: vs-canary-5c1d8a37 smb share content\nwrite: ok \(\d+ bytes written, read back and deleted\)\n?$'
+          timeout: 60
+      - exec:
+          run: "vs-smb-probe guest"
+          expect_exit: 0
+          stdout_matches: '^shares: vs-share\nlist: vs-canary\.txt\nread: vs-canary-5c1d8a37 smb share content\nwrite: ok \(\d+ bytes written, read back and deleted\)\n?$'
+          timeout: 60
+      - exec:
+          run: "VS_SMB_PASSWORD=vs-Smb-7a39d2 vs-smb-probe vsuser"
+          expect_exit: 0
+          stdout_matches: '^shares: vs-share\nlist: vs-canary\.txt\nread: vs-canary-5c1d8a37 smb share content\nwrite: ok \(\d+ bytes written, read back and deleted\)\n?$'
+          timeout: 60
+  patched:
+    overlay:
+      - { src: files/patched/smb.conf, dest: smb.conf }
+    verify:
+      - exec:
+          run: "vs-smb-probe"
+          expect_exit: 0
+          stdout_matches: '^shares: vs-share\nlist: denied \(NT_STATUS_ACCESS_DENIED\)\nread: denied \(NT_STATUS_ACCESS_DENIED\)\nwrite: denied \(NT_STATUS_ACCESS_DENIED\)\n?$'
+          timeout: 60
+      - exec:
+          run: "vs-smb-probe guest"
+          expect_exit: 0
+          stdout_matches: '^shares: denied \(NT_STATUS_LOGON_FAILURE\)\nlist: denied \(NT_STATUS_LOGON_FAILURE\)\nread: denied \(NT_STATUS_LOGON_FAILURE\)\nwrite: denied \(NT_STATUS_LOGON_FAILURE\)\n?$'
+          timeout: 60
+      - exec:
+          run: "VS_SMB_PASSWORD=vs-Smb-7a39d2 vs-smb-probe vsuser"
+          expect_exit: 0
+          stdout_matches: '^shares: vs-share\nlist: vs-canary\.txt\nread: vs-canary-5c1d8a37 smb share content\nwrite: ok \(\d+ bytes written, read back and deleted\)\n?$'
+          timeout: 60
