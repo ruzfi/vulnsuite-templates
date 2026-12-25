@@ -1,0 +1,14 @@
+#!/bin/bash
+# Verify helper, run inside the target container. Logs in to the native
+# port (6030) with the image's own taos client, once per password given,
+# reads the canary row and prints one line per attempt.
+for pw in "$@"; do
+  out=$(taos -h 127.0.0.1 -P 6030 -u root -p"$pw" -s 'select token from vsdemo.canary' 2>&1)
+  if tok=$(printf '%s\n' "$out" | grep -o 'vs-canary-[0-9a-f]*' | head -n1) && [ -n "$tok" ]; then
+    echo "native root/$pw: ok token=$tok"
+  elif printf '%s' "$out" | grep -q 'Authentication failure'; then
+    echo "native root/$pw: Authentication failure"
+  else
+    echo "native root/$pw: error"
+  fi
+done
