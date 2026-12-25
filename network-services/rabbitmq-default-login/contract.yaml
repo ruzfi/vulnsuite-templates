@@ -1,0 +1,147 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: rabbitmq-default-login
+  summary: >-
+    RabbitMQ with the management plugin where the built-in guest / guest
+    account, an administrator, is allowed to log in from any address
+    (loopback_users is empty, which is what the official Docker image ships).
+    Anyone who reaches the management API (15672) or AMQP (5672) logs in with
+    the well-known pair and controls the broker: users, permissions, queues
+    and every message (CWE-1392). The patched state restores the RabbitMQ
+    default that limits guest to loopback connections, nothing else. Verified
+    benignly by reading the overview and the user record and by creating,
+    reading back and deleting one empty queue.
+  vuln_refs: [VS-MISCONF-RABBITMQ-DEFAULT-LOGIN]
+  cwe: [CWE-1392]
+  severity: high
+  class: [misconfig, default-login]
+  tags: [rabbitmq, amqp, erlang, message-broker, management, default-credentials, misconfiguration, config-axis]
+  references:
+    - https://www.rabbitmq.com/docs/access-control#default-state
+    - https://www.rabbitmq.com/docs/access-control#loopback-users
+    - https://www.rabbitmq.com/docs/production-checklist#users
+    - https://github.com/docker-library/rabbitmq
+    - https://cwe.mitre.org/data/definitions/1392.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:rabbitmq-default-login", "nuclei:rabbitmq-amqp-default-login"]
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: image
+  image: rabbitmq:4.4.2-management
+  digest: sha256:55a4d0c7057da93a9888eaba861745a673c863b6fd161e2bb01f0de4802c1df5
+
+service:
+  ports:
+    - { container: 15672, protocol: http }
+    - { container: 5672, protocol: tcp, publish: true }
+  healthcheck:
+    http: { path: /, status: 200 }
+    timeout: 180s
+
+states:
+  vulnerable:
+    overlay:
+      - { src: files/common/vs-rmq-probe, dest: /usr/local/bin/vs-rmq-probe, mode: "0755" }
+    verify:
+      - http:
+          path: /api/overview
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic realm="RabbitMQ Management"$' }
+          body_absent: rabbitmq_version
+      - http:
+          path: /api/overview
+          headers: { Authorization: "Basic Z3Vlc3Q6dnMtd3Jvbmc=" }
+          status: 401
+          body_matches: '^\{"error":"not_authorized","reason":"Not_Authorized"\}$'
+      - http:
+          path: /api/overview
+          headers: { Authorization: "Basic Z3Vlc3Q6Z3Vlc3Q=" }
+          status: 200
+          header_matches: { Content-Type: "^application/json" }
+          body_matches: '"rabbitmq_version":"4\.4\.2"[\s\S]*"cluster_name":"rabbit@'
+      - http:
+          path: /api/users/guest
+          headers: { Authorization: "Basic Z3Vlc3Q6Z3Vlc3Q=" }
+          status: 200
+          body_matches: '^\{"name":"guest","hashing_algorithm":"[a-z0-9_]+","has_password":true,"tags":\["administrator"\]'
+      - http:
+          method: PUT
+          raw_path: /api/queues/%2F/vs-probe
+          headers:
+            Authorization: "Basic Z3Vlc3Q6Z3Vlc3Q="
+            Content-Type: application/json
+          body: '{"durable":true,"auto_delete":false}'
+          status: 201
+          header_absent: [WWW-Authenticate]
+      - http:
+          raw_path: /api/queues/%2F/vs-probe
+          headers: { Authorization: "Basic Z3Vlc3Q6Z3Vlc3Q=" }
+          status: 200
+          body_matches: '"durable":true[\s\S]*"name":"vs-probe"[\s\S]*"vhost":"/"'
+      - http:
+          method: DELETE
+          raw_path: /api/queues/%2F/vs-probe
+          headers: { Authorization: "Basic Z3Vlc3Q6Z3Vlc3Q=" }
+          status: 204
+          header_absent: [WWW-Authenticate]
+      - http:
+          raw_path: /api/queues/%2F/vs-probe
+          headers: { Authorization: "Basic Z3Vlc3Q6Z3Vlc3Q=" }
+          status: 404
+          body_matches: '^\{"error":"not_found","reason":"Not Found"\}$'
+      - exec:
+          run: /usr/local/bin/vs-rmq-probe
+          expect_exit: 0
+          timeout: 60
+          stdout_matches: '^target: non-loopback yes\nhttp loopback guest: 200 overview rabbitmq_version=4\.4\.2\namqp loopback guest: connection\.tune, login accepted\nhttp non-loopback guest: 200 overview rabbitmq_version=4\.4\.2\namqp non-loopback guest: connection\.tune, login accepted\n$'
+  patched:
+    overlay:
+      - { src: files/patched/20-vs-loopback-users.conf, dest: /etc/rabbitmq/conf.d/20-vs-loopback-users.conf, mode: "0644" }
+      - { src: files/common/vs-rmq-probe, dest: /usr/local/bin/vs-rmq-probe, mode: "0755" }
+    verify:
+      - http:
+          path: /api/overview
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic realm="RabbitMQ Management"$' }
+          body_absent: rabbitmq_version
+      - http:
+          path: /api/overview
+          headers: { Authorization: "Basic Z3Vlc3Q6Z3Vlc3Q=" }
+          status: 401
+          body_matches: '^\{"error":"not_authorised","reason":"User can only log in via localhost"\}$'
+          body_absent: rabbitmq_version
+      - http:
+          path: /api/users/guest
+          headers: { Authorization: "Basic Z3Vlc3Q6Z3Vlc3Q=" }
+          status: 401
+          body_matches: '"reason":"User can only log in via localhost"'
+          body_absent: administrator
+      - http:
+          method: PUT
+          raw_path: /api/queues/%2F/vs-probe
+          headers:
+            Authorization: "Basic Z3Vlc3Q6Z3Vlc3Q="
+            Content-Type: application/json
+          body: '{"durable":true,"auto_delete":false}'
+          status: 401
+          body_matches: '"reason":"User can only log in via localhost"'
+      - exec:
+          run: /usr/local/bin/vs-rmq-probe
+          expect_exit: 0
+          timeout: 60
+          stdout_matches: '^target: non-loopback yes\nhttp loopback guest: 200 overview rabbitmq_version=4\.4\.2\namqp loopback guest: connection\.tune, login accepted\nhttp non-loopback guest: 401 reason=User can only log in via localhost\namqp non-loopback guest: connection\.close 403 ACCESS_REFUSED - Login was refused using authentication mechanism PLAIN\. For details see the broker logfile\.\n$'
+      - exec:
+          run: "rabbitmqctl -q list_users; echo \"queues: $(rabbitmqctl -q list_queues name | grep -c vs-probe)\""
+          expect_exit: 0
+          timeout: 60
+          stdout_matches: '(^|\n)guest\t\[administrator\]\nqueues: 0\n$'
