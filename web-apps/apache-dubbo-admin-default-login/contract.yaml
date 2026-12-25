@@ -1,0 +1,155 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: apache-dubbo-admin-default-login
+  summary: >-
+    Apache Dubbo Admin 0.6.0 (the service governance console of a Dubbo
+    cluster, port 38080) started from the official image with only its
+    registry addresses set, so the two secrets in its application.properties
+    are the ones every copy of the release ships: the console account root /
+    root, and the JWT signing secret the console signs its tokens with.
+    Anyone who reaches the console logs in with the well-known pair, or skips
+    the login and signs a token offline with the shipped secret, and then
+    governs the cluster: routing rules, dynamic configuration overrides, load
+    balancing and weights, access control, and service test, which invokes
+    any method of any registered provider (CWE-1392, CWE-1394). The patched
+    state is the same image with admin.root.user.password and
+    admin.check.signSecret set to private values, nothing else. Verified
+    benignly by logging in and reading the application list, the service list
+    and the override rules; nothing is created, changed or invoked.
+  vuln_refs: [VS-MISCONF-APACHE-DUBBO-ADMIN-DEFAULT-LOGIN]
+  cwe: [CWE-1392, CWE-1394]
+  severity: critical
+  class: [misconfig, default-login]
+  tags: [dubbo, dubbo-admin, apache, java, service-governance, zookeeper, default-credentials, jwt, misconfiguration, config-axis, amd64-only, needs-sidecar]
+  references:
+    - https://github.com/apache/dubbo-admin/blob/0.6.0/README.md
+    - https://github.com/apache/dubbo-admin/blob/0.6.0/dubbo-admin-server/src/main/resources/application.properties
+    - https://github.com/apache/dubbo-admin/blob/0.6.0/dubbo-admin-server/src/main/java/org/apache/dubbo/admin/controller/UserController.java
+    - https://github.com/apache/dubbo-admin/blob/0.6.0/dubbo-admin-server/src/main/java/org/apache/dubbo/admin/utils/JwtTokenUtil.java
+    - https://hub.docker.com/r/apache/dubbo-admin
+    - https://cwe.mitre.org/data/definitions/1392.html
+    - https://cwe.mitre.org/data/definitions/1394.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: custom-only
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    platform: linux/amd64
+    states: [vulnerable, patched]
+
+requires:
+  arch: [amd64]
+  emulation: true
+
+base:
+  kind: image
+  image: apache/dubbo-admin:0.6.0
+  digest: sha256:3a4b6dc2b0778d6fbeda3687fd84a215dfd99a51b54a688f10d65af25a5a2640
+
+service:
+  ports:
+    - { container: 38080, protocol: http }
+  environment:
+    admin.registry.address: zookeeper://zookeeper:2181
+    admin.config-center: zookeeper://zookeeper:2181
+    admin.metadata-report.address: zookeeper://zookeeper:2181
+    JAVA_OPTS: "-Xms256m -Xmx512m"
+  sidecars:
+    - name: zookeeper
+      image: zookeeper:3.5.9
+      digest: sha256:92ca5cc2c77c69a8b37cdc9de126f004c47614801e41a697bdf9c1a8b509bedf
+      environment:
+        JVMFLAGS: "-Xms32m -Xmx128m"
+  healthcheck:
+    http: { path: /, status: 200 }
+    timeout: 600s
+
+states:
+  vulnerable:
+    overlay:
+      - { src: files/common/vs-probe.sh, dest: /opt/vulnsuite/vs-probe.sh }
+    seed:
+      - run: |
+          b=http://127.0.0.1:38080/api/dev
+          t="$(curl -fsS -m 20 "$b/user/login?userName=root&password=root")"
+          test -n "$t"
+          for i in $(seq 1 90); do
+            curl -s -m 20 -H "Authorization: $t" "$b/applications" | grep -q '"dubbo-admin"' && exit 0
+            sleep 2
+          done
+          exit 1
+    verify:
+      - http:
+          path: /
+          status: 200
+          body_matches: '<title>Dubbo Admin</title>'
+      - http:
+          path: /api/dev/applications
+          status: 403
+          body_absent: dubbo-admin
+      - http:
+          path: /api/dev/applications
+          headers: { Authorization: vs.not.a-token }
+          status: 401
+          body_absent: dubbo-admin
+      - http:
+          path: "/api/dev/user/login?userName=root&password=vs-wrong"
+          status: 401
+          body_absent: eyJ
+      - http:
+          path: "/api/dev/user/login?userName=root&password=root"
+          status: 200
+          body_matches: '^eyJhbGciOiJIUzUxMiJ9\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{86}$'
+      - exec:
+          run: "sh /opt/vulnsuite/vs-probe.sh root"
+          expect_exit: 0
+          timeout: 120
+          stdout_matches: '^release: 0\.6\.0\napplications without token: 403\napplications with a garbage token: 401\napplications with a token signed offline with the shipped secret: \["dubbo-admin"\] \[200\]\nlogin root: token issued\napplications: \["dubbo-admin"\] \[200\]\nservices: \["org\.apache\.dubbo\.mock\.api\.MockService"\] \[200\]\noverride rules: \[\] \[200\]\n$'
+  patched:
+    environment:
+      admin.root.user.password: Vs-4kP9xT2mQ7wZ5nB8rL3
+      admin.check.signSecret: dnMtZHViYm8tYWRtaW4tc2lnbmluZy1rZXktN2dSNGZOMnhMcTlLZDVCbThXdDM=
+    overlay:
+      - { src: files/common/vs-probe.sh, dest: /opt/vulnsuite/vs-probe.sh }
+    seed:
+      - run: |
+          b=http://127.0.0.1:38080/api/dev
+          t="$(curl -fsS -m 20 "$b/user/login?userName=root&password=Vs-4kP9xT2mQ7wZ5nB8rL3")"
+          test -n "$t"
+          for i in $(seq 1 90); do
+            curl -s -m 20 -H "Authorization: $t" "$b/applications" | grep -q '"dubbo-admin"' && exit 0
+            sleep 2
+          done
+          exit 1
+    verify:
+      - http:
+          path: /
+          status: 200
+          body_matches: '<title>Dubbo Admin</title>'
+      - http:
+          path: /api/dev/applications
+          status: 403
+          body_absent: dubbo-admin
+      - http:
+          path: "/api/dev/user/login?userName=root&password=root"
+          status: 401
+          body_absent: eyJ
+      - exec:
+          run: "sh /opt/vulnsuite/vs-probe.sh root"
+          expect_exit: 0
+          timeout: 120
+          stdout_matches: '^release: 0\.6\.0\napplications without token: 403\napplications with a garbage token: 401\napplications with a token signed offline with the shipped secret:  \[401\]\nlogin root: refused: 401\n$'
+      - http:
+          path: "/api/dev/user/login?userName=root&password=Vs-4kP9xT2mQ7wZ5nB8rL3"
+          status: 200
+          body_matches: '^eyJhbGciOiJIUzUxMiJ9\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{86}$'
+      - exec:
+          run: "sh /opt/vulnsuite/vs-probe.sh Vs-4kP9xT2mQ7wZ5nB8rL3"
+          expect_exit: 0
+          timeout: 120
+          stdout_matches: '^release: 0\.6\.0\napplications without token: 403\napplications with a garbage token: 401\napplications with a token signed offline with the shipped secret:  \[401\]\nlogin root: token issued\napplications: \["dubbo-admin"\] \[200\]\nservices: \["org\.apache\.dubbo\.mock\.api\.MockService"\] \[200\]\noverride rules: \[\] \[200\]\n$'
