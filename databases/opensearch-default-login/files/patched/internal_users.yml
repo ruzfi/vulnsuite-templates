@@ -1,0 +1,21 @@
+---
+# This is the internal user database
+# The hash value is a bcrypt hash and can be generated with plugin/tools/hash.sh
+
+_meta:
+  type: "internalusers"
+  config_version: 2
+
+# Define your internal users here
+
+admin:
+  hash: "$2y$12$fzheVrr0VnS9WZawOeuOeOM/5hAeUlpVKhuAmIWF4RlBloge.DXBm"
+  reserved: true
+  backend_roles:
+  - "admin"
+  description: "Administrator"
+
+kibanaserver:
+  hash: "$2y$12$cr50SsrcknDvH9EDHFAxOekpfSSsv9/Zp6UufUD1NQc1wdP/a0MEu"
+  reserved: true
+  description: "OpenSearch Dashboards service user"

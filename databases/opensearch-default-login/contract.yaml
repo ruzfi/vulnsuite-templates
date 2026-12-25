@@ -1,0 +1,199 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: opensearch-default-login
+  summary: >-
+    OpenSearch node started with the security plugin's demo configuration,
+    which the official image installs on first start unless told not to.
+    Releases before 2.12.0 ship that configuration with a fixed superuser,
+    admin / admin, and six more demo accounts whose password is the account
+    name. Anyone who reaches the REST API on 9200 logs in with the well-known
+    pair as all_access administrator: every index and document, the cluster
+    settings and the security configuration itself (CWE-1392). The patched
+    state is the same image with an internal users file that gives admin and
+    the Dashboards service account new passwords and drops the other demo
+    accounts, nothing else. Verified benignly by reading a seeded canary
+    document, the account's own identity and the internal user list.
+  vuln_refs: [VS-MISCONF-OPENSEARCH-DEFAULT-LOGIN]
+  cwe: [CWE-1392]
+  severity: critical
+  class: [misconfig, default-login]
+  tags: [opensearch, database, search, java, default-credentials, misconfiguration, config-axis, multi-arch]
+  references:
+    - https://docs.opensearch.org/2.11/security/configuration/yaml/#internal_usersyml
+    - https://docs.opensearch.org/2.11/install-and-configure/install-opensearch/docker/
+    - https://github.com/opensearch-project/security/blob/2.11.1.0/config/internal_users.yml
+    - https://github.com/opensearch-project/security/pull/3329
+    - https://opensearch.org/blog/replacing-default-admin-credentials/
+    - https://cwe.mitre.org/data/definitions/1392.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: custom-only
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+requires:
+  arch: [amd64, arm64]
+
+base:
+  kind: image
+  image: opensearchproject/opensearch:2.11.1
+  digest: sha256:cbca8e35fb333af938289ac0f370abdcbde46dbe7629acc1af0cd4219da85b62
+
+service:
+  ports:
+    - { container: 9200, protocol: https }
+  environment:
+    discovery.type: single-node
+    cluster.name: vulnsuite-opensearch-default-login
+    cluster.routing.allocation.disk.threshold_enabled: "false"
+    OPENSEARCH_JAVA_OPTS: "-Xms512m -Xmx512m"
+    DISABLE_PERFORMANCE_ANALYZER_AGENT_CLI: "true"
+  healthcheck:
+    tcp: { port: 9200 }
+    timeout: 300s
+
+states:
+  vulnerable:
+    overlay:
+      - { src: files/common/vs-seed.sh, dest: /opt/vulnsuite/vs-seed.sh, mode: "0755" }
+      - { src: files/common/vs-demo-accounts, dest: /opt/vulnsuite/vs-demo-accounts, mode: "0755" }
+    seed:
+      - run: /opt/vulnsuite/vs-seed.sh admin admin
+    verify:
+      - http:
+          path: "/vsdemo/_doc/vs-canary"
+          status: 401
+          body_absent: vs-canary-6b2f90d4a1e7
+          header_matches:
+            WWW-Authenticate: 'Basic realm="OpenSearch Security"'
+      - http:
+          path: "/vsdemo/_doc/vs-canary"
+          headers:
+            Authorization: "Basic YWRtaW46dnMtd3Jvbmc="
+          status: 401
+          body_absent: vs-canary-6b2f90d4a1e7
+          header_matches:
+            WWW-Authenticate: 'Basic realm="OpenSearch Security"'
+      - http:
+          path: "/"
+          headers:
+            Authorization: "Basic YWRtaW46YWRtaW4="
+          status: 200
+          body_matches: '"cluster_name" : "vulnsuite-opensearch-default-login"[\s\S]*"distribution" : "opensearch"[\s\S]*"number" : "2\.11\.1"'
+      - http:
+          path: "/_plugins/_security/authinfo"
+          headers:
+            Authorization: "Basic YWRtaW46YWRtaW4="
+          status: 200
+          body_matches: '"user_name":"admin"[\s\S]*"backend_roles":\["admin"\][\s\S]*"roles":\[[^\]]*"all_access"'
+      - http:
+          path: "/vsdemo/_doc/vs-canary"
+          headers:
+            Authorization: "Basic YWRtaW46YWRtaW4="
+          status: 200
+          body_matches: '"token":"vs-canary-6b2f90d4a1e7"'
+      - http:
+          path: "/_plugins/_security/api/internalusers"
+          headers:
+            Authorization: "Basic YWRtaW46YWRtaW4="
+          status: 200
+          body_matches: '"admin":\{"hash":""[\s\S]*"readall":\{"hash":""'
+      - http:
+          path: "/vsdemo/_doc/vs-canary"
+          headers:
+            Authorization: "Basic cmVhZGFsbDpyZWFkYWxs"
+          status: 200
+          body_matches: '"token":"vs-canary-6b2f90d4a1e7"'
+      - exec:
+          run: /opt/vulnsuite/vs-demo-accounts
+          expect_exit: 0
+          timeout: 120
+          stdout_matches: '^admin/admin: 200\nkibanaserver/kibanaserver: 200\nkibanaro/kibanaro: 200\nlogstash/logstash: 200\nreadall/readall: 200\nsnapshotrestore/snapshotrestore: 200\nanomalyadmin/anomalyadmin: 200\n$'
+  patched:
+    overlay:
+      - { src: files/patched/internal_users.yml, dest: /usr/share/opensearch/config/opensearch-security/internal_users.yml, mode: "0644" }
+      - { src: files/common/vs-seed.sh, dest: /opt/vulnsuite/vs-seed.sh, mode: "0755" }
+      - { src: files/common/vs-demo-accounts, dest: /opt/vulnsuite/vs-demo-accounts, mode: "0755" }
+    seed:
+      - run: /opt/vulnsuite/vs-seed.sh admin Vs-4tQ8nB2wLx7Kd5Rm9Zc3
+    verify:
+      - http:
+          path: "/vsdemo/_doc/vs-canary"
+          status: 401
+          body_absent: vs-canary-6b2f90d4a1e7
+          header_matches:
+            WWW-Authenticate: 'Basic realm="OpenSearch Security"'
+      - http:
+          path: "/"
+          headers:
+            Authorization: "Basic YWRtaW46YWRtaW4="
+          status: 401
+          body_absent: cluster_name
+          header_matches:
+            WWW-Authenticate: 'Basic realm="OpenSearch Security"'
+      - http:
+          path: "/_plugins/_security/authinfo"
+          headers:
+            Authorization: "Basic YWRtaW46YWRtaW4="
+          status: 401
+          body_absent: user_name
+          header_matches:
+            WWW-Authenticate: 'Basic realm="OpenSearch Security"'
+      - http:
+          path: "/vsdemo/_doc/vs-canary"
+          headers:
+            Authorization: "Basic YWRtaW46YWRtaW4="
+          status: 401
+          body_absent: vs-canary-6b2f90d4a1e7
+          header_matches:
+            WWW-Authenticate: 'Basic realm="OpenSearch Security"'
+      - http:
+          path: "/vsdemo/_doc/vs-canary"
+          headers:
+            Authorization: "Basic cmVhZGFsbDpyZWFkYWxs"
+          status: 401
+          body_absent: vs-canary-6b2f90d4a1e7
+          header_matches:
+            WWW-Authenticate: 'Basic realm="OpenSearch Security"'
+      - exec:
+          run: /opt/vulnsuite/vs-demo-accounts
+          expect_exit: 0
+          timeout: 120
+          stdout_matches: '^admin/admin: 401\nkibanaserver/kibanaserver: 401\nkibanaro/kibanaro: 401\nlogstash/logstash: 401\nreadall/readall: 401\nsnapshotrestore/snapshotrestore: 401\nanomalyadmin/anomalyadmin: 401\n$'
+      - http:
+          path: "/"
+          headers:
+            Authorization: "Basic YWRtaW46VnMtNHRROG5CMndMeDdLZDVSbTlaYzM="
+          status: 200
+          body_matches: '"cluster_name" : "vulnsuite-opensearch-default-login"[\s\S]*"distribution" : "opensearch"[\s\S]*"number" : "2\.11\.1"'
+      - http:
+          path: "/_plugins/_security/authinfo"
+          headers:
+            Authorization: "Basic YWRtaW46VnMtNHRROG5CMndMeDdLZDVSbTlaYzM="
+          status: 200
+          body_matches: '"user_name":"admin"[\s\S]*"backend_roles":\["admin"\][\s\S]*"roles":\[[^\]]*"all_access"'
+      - http:
+          path: "/vsdemo/_doc/vs-canary"
+          headers:
+            Authorization: "Basic YWRtaW46VnMtNHRROG5CMndMeDdLZDVSbTlaYzM="
+          status: 200
+          body_matches: '"token":"vs-canary-6b2f90d4a1e7"'
+      - http:
+          path: "/_plugins/_security/api/internalusers"
+          headers:
+            Authorization: "Basic YWRtaW46VnMtNHRROG5CMndMeDdLZDVSbTlaYzM="
+          status: 200
+          body_matches: '^\{"admin":\{"hash":""[\s\S]*"kibanaserver":\{"hash":""'
+          body_absent: 'readall|kibanaro|logstash|snapshotrestore|anomalyadmin'
+      - http:
+          path: "/_plugins/_security/authinfo"
+          headers:
+            Authorization: "Basic a2liYW5hc2VydmVyOlZzLThqVzNwRjZ5SHMyTmM3VGI0UWc5"
+          status: 200
+          body_matches: '"user_name":"kibanaserver"'
