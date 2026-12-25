@@ -1,0 +1,221 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: tdengine-default-login
+  summary: >-
+    TDengine time-series database (open source Community edition) whose
+    built-in superuser root still has the password every install starts
+    with, taosdata. Anyone who reaches the taosAdapter REST API on 6041 or
+    the native port 6030 logs in with the well-known pair and runs any SQL as
+    superuser: reads and writes every database, creates and drops databases
+    and manages users (CWE-1392). The patched state starts the same image
+    with TAOS_ROOT_PASSWORD set, which makes the image run ALTER USER root
+    PASS at first start, nothing else. Verified benignly by reading a seeded
+    canary row and the user list and by creating, writing, reading back and
+    dropping one probe database.
+  vuln_refs: [VS-MISCONF-TDENGINE-DEFAULT-LOGIN]
+  cwe: [CWE-1392]
+  severity: high
+  class: [misconfig, default-login]
+  tags: [tdengine, taosdata, taosadapter, database, time-series, default-credentials, misconfiguration, config-axis, multi-arch]
+  references:
+    - https://docs.tdengine.com/tdengine-reference/sql-manual/manage-users/
+    - https://docs.tdengine.com/tdengine-reference/client-libraries/rest-api/
+    - https://github.com/taosdata/TDengine/blob/ver-3.3.6.13/packaging/docker/bin/entrypoint.sh
+    - https://github.com/taosdata/TDengine/blob/ver-3.3.6.13/packaging/docker/README.md
+    - https://hub.docker.com/r/tdengine/tdengine
+    - https://cwe.mitre.org/data/definitions/1392.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:tdengine-default-login"]
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+requires:
+  arch: [amd64, arm64]
+
+base:
+  kind: image
+  image: tdengine/tdengine:3.3.6.13
+  digest: sha256:79d32ce8a42f64c7dbfc33946a36b3e176ea23c0cd695a1bc9e8aa889ca03b88
+
+service:
+  ports:
+    - { container: 6041, protocol: http }
+    - { container: 6030, protocol: tcp }
+  healthcheck:
+    http: { path: /-/ping, status: 200 }
+    timeout: 180s
+
+states:
+  vulnerable:
+    overlay:
+      - { src: files/common/vs-seed.sh, dest: /opt/vulnsuite/vs-seed.sh, mode: "0755" }
+      - { src: files/common/vs-native-probe, dest: /opt/vulnsuite/vs-native-probe, mode: "0755" }
+    seed:
+      - run: /opt/vulnsuite/vs-seed.sh taosdata
+    verify:
+      - http:
+          method: POST
+          path: /rest/sql
+          body: "select token from vsdemo.canary"
+          status: 401
+          body_matches: '"code":4357,"desc":"no auth info input"'
+          body_absent: vs-canary-4d8a1f6c2b93
+      - http:
+          method: POST
+          path: /rest/sql
+          headers: { Authorization: "Basic cm9vdDp2cy13cm9uZw==" }
+          body: "select token from vsdemo.canary"
+          status: 200
+          body_matches: '^\{"code":855,"desc":"Authentication failure"'
+          body_absent: vs-canary-4d8a1f6c2b93
+      - http:
+          method: POST
+          path: /rest/sql
+          headers: { Authorization: "Basic cm9vdDp0YW9zZGF0YQ==" }
+          body: "select server_version()"
+          status: 200
+          body_matches: '^\{"code":0,"column_meta":\[\["server_version\(\)","VARCHAR",\d+\]\],"data":\[\["3\.3\.6\.13"\]\],"rows":1\}'
+      - http:
+          method: POST
+          path: /rest/sql
+          headers: { Authorization: "Basic cm9vdDp0YW9zZGF0YQ==" }
+          body: "select ts, token from vsdemo.canary"
+          status: 200
+          body_matches: '"data":\[\["2023-11-14T22:13:20\.000Z","vs-canary-4d8a1f6c2b93"\]\],"rows":1'
+      - http:
+          method: POST
+          path: /rest/sql
+          headers: { Authorization: "Basic cm9vdDp0YW9zZGF0YQ==" }
+          body: "select name, super from information_schema.ins_users"
+          status: 200
+          body_matches: '"data":\[\["root",1\]\],"rows":1'
+      - http:
+          method: POST
+          path: /rest/sql
+          headers: { Authorization: "Basic cm9vdDp0YW9zZGF0YQ==" }
+          body: "create database vsprobe vgroups 1"
+          status: 200
+          body_matches: '^\{"code":0,"column_meta":\[\["affected_rows","INT",4\]\],"data":\[\[0\]\],"rows":1\}'
+      - http:
+          method: POST
+          path: /rest/sql
+          headers: { Authorization: "Basic cm9vdDp0YW9zZGF0YQ==" }
+          body: "create table vsprobe.probe (ts timestamp, v int)"
+          status: 200
+          body_matches: '^\{"code":0,"column_meta":\[\["affected_rows","INT",4\]\],"data":\[\[0\]\],"rows":1\}'
+      - http:
+          method: POST
+          path: /rest/sql
+          headers: { Authorization: "Basic cm9vdDp0YW9zZGF0YQ==" }
+          body: "insert into vsprobe.probe values (1700000000000, 1337)"
+          status: 200
+          body_matches: '^\{"code":0,"column_meta":\[\["affected_rows","INT",4\]\],"data":\[\[1\]\],"rows":1\}'
+      - http:
+          method: POST
+          path: /rest/sql
+          headers: { Authorization: "Basic cm9vdDp0YW9zZGF0YQ==" }
+          body: "select ts, v from vsprobe.probe"
+          status: 200
+          body_matches: '"data":\[\["2023-11-14T22:13:20\.000Z",1337\]\],"rows":1'
+      - http:
+          method: POST
+          path: /rest/sql
+          headers: { Authorization: "Basic cm9vdDp0YW9zZGF0YQ==" }
+          body: "drop database vsprobe"
+          status: 200
+          body_matches: '^\{"code":0,"column_meta":\[\["affected_rows","INT",4\]\],"data":\[\[0\]\],"rows":1\}'
+      - http:
+          method: POST
+          path: /rest/sql
+          headers: { Authorization: "Basic cm9vdDp0YW9zZGF0YQ==" }
+          body: "show databases"
+          status: 200
+          body_matches: '^\{"code":0,[\s\S]*\["vsdemo"\]'
+          body_absent: vsprobe
+      - exec:
+          run: /opt/vulnsuite/vs-native-probe taosdata vs-wrong
+          expect_exit: 0
+          timeout: 60
+          stdout_matches: '^native root/taosdata: ok token=vs-canary-4d8a1f6c2b93\nnative root/vs-wrong: Authentication failure\n$'
+  patched:
+    environment:
+      TAOS_ROOT_PASSWORD: "Vs-7hN4qXw2Tz9Lc5Rb8Kd3"
+    overlay:
+      - { src: files/common/vs-seed.sh, dest: /opt/vulnsuite/vs-seed.sh, mode: "0755" }
+      - { src: files/common/vs-native-probe, dest: /opt/vulnsuite/vs-native-probe, mode: "0755" }
+    seed:
+      - run: /opt/vulnsuite/vs-seed.sh Vs-7hN4qXw2Tz9Lc5Rb8Kd3
+    verify:
+      - http:
+          method: POST
+          path: /rest/sql
+          body: "select token from vsdemo.canary"
+          status: 401
+          body_matches: '"code":4357,"desc":"no auth info input"'
+          body_absent: vs-canary-4d8a1f6c2b93
+      - http:
+          method: POST
+          path: /rest/sql
+          headers: { Authorization: "Basic cm9vdDp0YW9zZGF0YQ==" }
+          body: "select server_version()"
+          status: 200
+          body_matches: '^\{"code":855,"desc":"Authentication failure"'
+          body_absent: column_meta
+      - http:
+          method: POST
+          path: /rest/sql
+          headers: { Authorization: "Basic cm9vdDp0YW9zZGF0YQ==" }
+          body: "select ts, token from vsdemo.canary"
+          status: 200
+          body_matches: '^\{"code":855,"desc":"Authentication failure"'
+          body_absent: vs-canary-4d8a1f6c2b93
+      - http:
+          method: POST
+          path: /rest/sql
+          headers: { Authorization: "Basic cm9vdDp0YW9zZGF0YQ==" }
+          body: "create database vsprobe vgroups 1"
+          status: 200
+          body_matches: '^\{"code":855,"desc":"Authentication failure"'
+          body_absent: affected_rows
+      - http:
+          method: POST
+          path: /rest/sql
+          headers: { Authorization: "Basic cm9vdDpWcy03aE40cVh3MlR6OUxjNVJiOEtkMw==" }
+          body: "select server_version()"
+          status: 200
+          body_matches: '^\{"code":0,"column_meta":\[\["server_version\(\)","VARCHAR",\d+\]\],"data":\[\["3\.3\.6\.13"\]\],"rows":1\}'
+      - http:
+          method: POST
+          path: /rest/sql
+          headers: { Authorization: "Basic cm9vdDpWcy03aE40cVh3MlR6OUxjNVJiOEtkMw==" }
+          body: "select ts, token from vsdemo.canary"
+          status: 200
+          body_matches: '"data":\[\["2023-11-14T22:13:20\.000Z","vs-canary-4d8a1f6c2b93"\]\],"rows":1'
+      - http:
+          method: POST
+          path: /rest/sql
+          headers: { Authorization: "Basic cm9vdDpWcy03aE40cVh3MlR6OUxjNVJiOEtkMw==" }
+          body: "select name, super from information_schema.ins_users"
+          status: 200
+          body_matches: '"data":\[\["root",1\]\],"rows":1'
+      - http:
+          method: POST
+          path: /rest/sql
+          headers: { Authorization: "Basic cm9vdDpWcy03aE40cVh3MlR6OUxjNVJiOEtkMw==" }
+          body: "show databases"
+          status: 200
+          body_matches: '^\{"code":0,[\s\S]*\["vsdemo"\]'
+          body_absent: vsprobe
+      - exec:
+          run: /opt/vulnsuite/vs-native-probe taosdata Vs-7hN4qXw2Tz9Lc5Rb8Kd3
+          expect_exit: 0
+          timeout: 60
+          stdout_matches: '^native root/taosdata: Authentication failure\nnative root/Vs-7hN4qXw2Tz9Lc5Rb8Kd3: ok token=vs-canary-4d8a1f6c2b93\n$'
