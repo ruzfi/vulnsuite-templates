@@ -1,0 +1,68 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: net-snmp-default-community
+  summary: >-
+    A net-snmp snmpd that answers SNMPv1/v2c requests from any source with the
+    well-known read community "public" and the well-known write community
+    "private". Community strings are the only credential of SNMPv1/v2c and
+    travel in clear text, so anyone who reaches UDP port 161 reads the whole
+    MIB tree (system, interfaces, routes, processes) and changes writable
+    objects. The patched state removes every community and grants access to a
+    single SNMPv3 authPriv user instead. Verified benignly by reading
+    sysContact.0 and by writing a marker to sysName.0 and restoring it.
+  vuln_refs: [VS-MISCONF-SNMP-DEFAULT-COMMUNITY]
+  cwe: [CWE-1392]
+  severity: high
+  class: [misconfig, default-login]
+  tags: [net-snmp, snmp, snmpd, udp, default-credentials, info-disclosure, misconfiguration, config-axis, debian]
+  references:
+    - http://www.net-snmp.org/docs/man/snmpd.conf.html
+    - https://www.rfc-editor.org/rfc/rfc3414
+    - https://cwe.mitre.org/data/definitions/1392.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:snmpv1-community-detect-string"]
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: build
+  context: src
+  dockerfile: Dockerfile
+
+service:
+  ports:
+    - { container: 161, protocol: tcp }
+  healthcheck:
+    tcp: { port: 161 }
+    timeout: 60s
+
+states:
+  vulnerable:
+    verify:
+      - exec:
+          run: "vs-snmp-probe"
+          expect_exit: 0
+          stdout_matches: '^read v1 public udp: Me <me@example\.org>\nread v2c public udp: Me <me@example\.org>\nread v2c public tcp: Me <me@example\.org>\nwrite v2c private udp: ok \(sysName\.0 read back as the marker, then restored\)\n?$'
+          timeout: 40
+  patched:
+    overlay:
+      - { src: files/patched/snmpd.conf, dest: snmpd.conf }
+    verify:
+      - exec:
+          run: "vs-snmp-probe"
+          expect_exit: 0
+          stdout_matches: '^read v1 public udp: no response\nread v2c public udp: no response\nread v2c public tcp: no response\nwrite v2c private udp: no response\n?$'
+          timeout: 40
+      - exec:
+          run: "VS_SNMP_USER=vsmonitor VS_SNMP_AUTH=vs-Auth-3f9a1c7e VS_SNMP_PRIV=vs-Priv-8b2d6e40 vs-snmp-probe v3"
+          expect_exit: 0
+          stdout_matches: '^read v3 authPriv udp: Me <me@example\.org>\nwrite v3 authPriv udp: ok \(sysName\.0 read back as the marker, then restored\)\nsnmpInBadCommunityNames: \+1 after one public request\n?$'
+          timeout: 40
