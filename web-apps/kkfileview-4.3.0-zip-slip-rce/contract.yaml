@@ -1,0 +1,71 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: kkfileview-4.3.0-zip-slip-rce
+  summary: >-
+    kkFileView previews an archive by extracting it on the server, and
+    releases 4.2.0 to 4.4.0-beta join each entry name to the extraction
+    directory without checking it. The demo upload endpoint is enabled by
+    default and needs no login, so a remote client can upload a ZIP whose
+    entries are named with ../ sequences, request its preview and have the
+    server write those entries anywhere its user may write; the files are
+    opened in append mode, so an existing file gets the entry's content
+    added at its end. Public exploits append Python to the uno.py of the
+    bundled LibreOffice, which the office worker imports on its next first
+    conversion, and get code execution as the kkFileView user.
+  vuln_refs: [VS-VULN-KKFILEVIEW-ZIP-SLIP-RCE]
+  cwe: [CWE-22]
+  severity: critical
+  class: [vuln]
+  tags: [kkfileview, java, libreoffice, zip-slip, path-traversal, file-write, rce, unauth, amd64-only, heavy]
+  references:
+    - https://github.com/kekingcn/kkFileView/issues/553
+    - https://github.com/kekingcn/kkFileView/commit/421a2760d58ccaba4426b5e104938ca06cc49778
+    - https://github.com/kekingcn/kkFileView/releases/tag/v4.4.0
+    - https://www.secrss.com/articles/65406
+  maintainer: ruzfi
+  added: "2026-12-25"
+  disclosed: "2024-04-15"
+  fidelity: real
+  detection: custom-only
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    platform: linux/amd64
+    states: [vulnerable, patched]
+
+requires:
+  arch: [amd64]
+  emulation: true
+
+base:
+  kind: build
+  context: src
+  dockerfile: Dockerfile
+
+service:
+  ports:
+    - { container: 8012, protocol: http }
+  healthcheck:
+    http: { path: /index, status: 200 }
+    timeout: 300s
+
+states:
+  vulnerable:
+    verify:
+      - exec:
+          run: /usr/local/bin/vs-kk-probe
+          expect_exit: 0
+          stdout_matches: '^status: up, kkFileView 4\.3\.0\nupload: archive accepted without credentials\npreview: archive listed, control entry extracted\ntraversal: entry written to /tmp, outside the file directory\nuno\.py: probe code appended\nconvert: document converted by LibreOffice\nexec: (appended code ran in LibreOffice as 0 root|skipped, every office worker had loaded uno\.py before this run)\ncleanup: uno\.py restored, probe files removed\n$'
+          timeout: 300
+  patched:
+    overlay:
+      - { src: files/patched/kkfileview-release, dest: kkfileview-release }
+    verify:
+      - exec:
+          run: /usr/local/bin/vs-kk-probe
+          expect_exit: 0
+          stdout_matches: '^status: up, kkFileView 4\.4\.0\nupload: archive accepted without credentials\npreview: archive refused, control entry extracted\ntraversal: entry not written\nuno\.py: unchanged\nconvert: document converted by LibreOffice\nexec: nothing appended, nothing to run\ncleanup: uno\.py restored, probe files removed\n$'
+          timeout: 300
