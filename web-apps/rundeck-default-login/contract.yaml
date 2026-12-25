@@ -1,0 +1,142 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: rundeck-default-login
+  summary: >-
+    Rundeck Community 5.8.0 from the official image, whose login file
+    realm.properties still holds the two accounts the image ships with:
+    admin / admin, member of the admin role, and user / user. Nothing asks
+    for a change, so anyone who reaches port 4440 logs in through
+    /j_security_check as the administrator. The shipped ACL policy gives that
+    role everything: projects, nodes, the key storage, system ACLs, API
+    tokens, and jobs and ad hoc commands, which Rundeck runs on its own host
+    and on every node it manages (CWE-1392). The patched state is the same
+    image with the passwords in realm.properties replaced, nothing else.
+    Verified benignly by logging in and reading the own user record, the
+    system ACL listing and the user list; no project, job or token is
+    created and nothing is executed.
+  vuln_refs: [VS-MISCONF-RUNDECK-DEFAULT-LOGIN]
+  cwe: [CWE-1392]
+  severity: critical
+  class: [misconfig, default-login]
+  tags: [rundeck, pagerduty, job-scheduler, automation, java, default-credentials, misconfiguration, config-axis]
+  references:
+    - https://docs.rundeck.com/docs/administration/security/authentication.html
+    - https://docs.rundeck.com/docs/administration/configuration/docker.html
+    - https://github.com/rundeck/rundeck/blob/v5.8.0/rundeckapp/templates/config/realm.properties.template
+    - https://hub.docker.com/r/rundeck/rundeck
+    - https://cwe.mitre.org/data/definitions/1392.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:rundeck-default-login"]
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    platform: linux/amd64
+    states: [vulnerable, patched]
+
+requires:
+  arch: [amd64]
+  emulation: true
+
+base:
+  kind: image
+  image: rundeck/rundeck:5.8.0
+  digest: sha256:8aebd86c96f21ec11f96c648f682d872cc3894077a6c64f1ede286aec4fb7c54
+
+service:
+  ports:
+    - { container: 4440, protocol: http }
+  environment:
+    RUNDECK_GRAILS_URL: ""
+  healthcheck:
+    http: { path: /api/14/system/info, status: 403 }
+    timeout: 600s
+
+states:
+  vulnerable:
+    overlay:
+      - { src: files/common/vs-login.sh, dest: /opt/vulnsuite/vs-login.sh, mode: "0755" }
+    seed:
+      - run: "sh /opt/vulnsuite/vs-login.sh wait"
+    verify:
+      - http:
+          path: /user/login
+          status: 200
+          body_matches: 'utm_medium=5\.8\.0-20241205'
+      - http:
+          path: /api/14/system/acl/
+          headers: { Accept: application/json }
+          status: 403
+          body_matches: '\(unauthenticated\) is not authorized for: /api/14/system/acl/'
+      - http:
+          method: POST
+          path: /j_security_check
+          headers: { Content-Type: application/x-www-form-urlencoded }
+          body: "j_username=admin&j_password=vs-wrong"
+          status: 302
+          header_matches: { Location: '^http://[^/]+/user/error$' }
+      - http:
+          method: POST
+          path: /j_security_check
+          headers: { Content-Type: application/x-www-form-urlencoded }
+          body: "j_username=admin&j_password=admin"
+          status: 302
+          header_matches: { Location: '^http://[^/]+/$', Set-Cookie: '^JSESSIONID=' }
+      - exec:
+          run: "sh /opt/vulnsuite/vs-login.sh admin vs-wrong"
+          stdout_matches: '(?s)^login: http://127\.0\.0\.1:4440/user/error\nuser/info: \{[^\n]*\(unauthenticated\) is not authorized[^\n]* \[403\]\nsystem/acl: \{[^\n]*\(unauthenticated\) is not authorized[^\n]* \[403\]\nuser/list: \{[^\n]*\(unauthenticated\) is not authorized[^\n]* \[403\]\n$'
+          timeout: 90
+      - exec:
+          run: "sh /opt/vulnsuite/vs-login.sh admin admin"
+          stdout_matches: '(?s)^login: http://127\.0\.0\.1:4440/\nuser/info: \{"login":"admin",[^\n]*\} \[200\]\nsystem/acl: \{"path":"","type":"directory",[^\n]*\} \[200\]\nuser/list: \[[^\n]*\{"login":"admin",[^\n]*\] \[200\]\n$'
+          timeout: 90
+  patched:
+    overlay:
+      - { src: files/common/vs-login.sh, dest: /opt/vulnsuite/vs-login.sh, mode: "0755" }
+      - { src: files/patched/realm.properties, dest: /home/rundeck/server/config/realm.properties, mode: "0775" }
+    seed:
+      - run: "sh /opt/vulnsuite/vs-login.sh wait"
+    verify:
+      - http:
+          path: /user/login
+          status: 200
+          body_matches: 'utm_medium=5\.8\.0-20241205'
+      - http:
+          path: /api/14/system/acl/
+          headers: { Accept: application/json }
+          status: 403
+          body_matches: '\(unauthenticated\) is not authorized for: /api/14/system/acl/'
+      - http:
+          method: POST
+          path: /j_security_check
+          headers: { Content-Type: application/x-www-form-urlencoded }
+          body: "j_username=admin&j_password=admin"
+          status: 302
+          header_matches: { Location: '^http://[^/]+/user/error$' }
+      - http:
+          method: POST
+          path: /j_security_check
+          headers: { Content-Type: application/x-www-form-urlencoded }
+          body: "j_username=user&j_password=user"
+          status: 302
+          header_matches: { Location: '^http://[^/]+/user/error$' }
+      - exec:
+          run: "sh /opt/vulnsuite/vs-login.sh admin admin"
+          stdout_matches: '(?s)^login: http://127\.0\.0\.1:4440/user/error\nuser/info: \{[^\n]*\(unauthenticated\) is not authorized[^\n]* \[403\]\nsystem/acl: \{[^\n]*\(unauthenticated\) is not authorized[^\n]* \[403\]\nuser/list: \{[^\n]*\(unauthenticated\) is not authorized[^\n]* \[403\]\n$'
+          timeout: 90
+      - http:
+          method: POST
+          path: /j_security_check
+          headers: { Content-Type: application/x-www-form-urlencoded }
+          body: "j_username=admin&j_password=Vs-4hT9wQ2nX7kB5mRd"
+          status: 302
+          header_matches: { Location: '^http://[^/]+/$', Set-Cookie: '^JSESSIONID=' }
+      - exec:
+          run: "sh /opt/vulnsuite/vs-login.sh admin Vs-4hT9wQ2nX7kB5mRd"
+          stdout_matches: '(?s)^login: http://127\.0\.0\.1:4440/\nuser/info: \{"login":"admin",[^\n]*\} \[200\]\nsystem/acl: \{"path":"","type":"directory",[^\n]*\} \[200\]\nuser/list: \[[^\n]*\{"login":"admin",[^\n]*\] \[200\]\n$'
+          timeout: 90
