@@ -1,0 +1,98 @@
+#!/usr/local/bin/node
+'use strict';
+const { request, login, fail } = require('./vs-yapi-lib.js');
+
+const GROUP = 'vs-team';
+const PROJECT = 'vs-orders-api';
+const API_PATH = '/api/user/status';
+
+function ok(res, what) {
+  if (!res.json || res.json.errcode !== 0) fail(what + ': ' + res.body.slice(0, 200));
+  return res.json.data;
+}
+
+(async () => {
+  const session = await login();
+  if (!session) fail('admin login failed');
+  const cookie = session.cookie;
+
+  const groups = ok(await request('GET', '/api/group/list', { cookie }), 'group list');
+  let group = groups.find(g => g.group_name === GROUP);
+  if (!group) {
+    group = ok(
+      await request('POST', '/api/group/add', { cookie, json: { group_name: GROUP, group_desc: 'seeded team', owner_uids: [] } }),
+      'group add'
+    );
+  }
+
+  const listed = ok(
+    await request('GET', '/api/project/list?group_id=' + group._id + '&page=1&limit=50', { cookie }),
+    'project list'
+  );
+  let project = (listed.list || []).find(p => p.name === PROJECT);
+  if (!project) {
+    project = ok(
+      await request('POST', '/api/project/add', {
+        cookie,
+        json: {
+          name: PROJECT,
+          basepath: '',
+          group_id: String(group._id),
+          icon: 'code-o',
+          color: 'blue',
+          project_type: 'private'
+        }
+      }),
+      'project add'
+    );
+  }
+  const pid = project._id;
+
+  ok(await request('GET', '/api/project/token?project_id=' + pid, { cookie }), 'project token');
+
+  ok(
+    await request('POST', '/api/project/up_env', {
+      cookie,
+      json: { id: pid, env: [{ name: 'local', domain: 'http://127.0.0.1:3000', header: [], global: [] }] }
+    }),
+    'project env'
+  );
+
+  const menu = ok(await request('GET', '/api/interface/list_menu?project_id=' + pid, { cookie }), 'interface menu');
+  let iface = null;
+  menu.forEach(cat => (cat.list || []).forEach(i => (iface = i.path === API_PATH ? i : iface)));
+  if (!iface) {
+    iface = ok(
+      await request('POST', '/api/interface/add', {
+        cookie,
+        json: { method: 'GET', catid: String(menu[0]._id), title: 'service status', path: API_PATH, project_id: pid }
+      }),
+      'interface add'
+    );
+  }
+
+  const cols = ok(await request('GET', '/api/col/list?project_id=' + pid, { cookie }), 'col list');
+  if (!cols.length) fail('project has no test collection');
+  const col = cols[0];
+  if (!(col.caseList || []).length) {
+    ok(
+      await request('POST', '/api/col/add_case', {
+        cookie,
+        json: {
+          casename: 'status answers',
+          project_id: pid,
+          col_id: col._id,
+          interface_id: iface._id,
+          case_env: 'local',
+          req_params: [],
+          req_headers: [],
+          req_query: [],
+          req_body_form: []
+        }
+      }),
+      'case add'
+    );
+  }
+
+  console.log('seed: ok project=' + pid + ' collection=' + col._id);
+})().catch(e => fail(e.message));
