@@ -1,0 +1,12 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head><title>Welcome portal</title></head>
+<body>
+<h1>Welcome portal</h1>
+<ul>
+  <li><a th:href="@{/path(lang='en')}">English</a></li>
+  <li><a th:href="@{/path(lang='de')}">Deutsch</a></li>
+  <li><a th:href="@{/doc/readme}">Readme</a></li>
+</ul>
+</body>
+</html>
