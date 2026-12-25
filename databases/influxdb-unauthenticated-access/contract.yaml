@@ -1,0 +1,183 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: influxdb-unauthenticated-access
+  summary: >-
+    InfluxDB 1.x whose HTTP API (8086) runs with authentication disabled, the
+    shipped default ([http] auth-enabled = false), so any network client can
+    list the databases, read and write points and create admin users through
+    /query and /write without credentials (CWE-306). The patched state turns
+    authentication on and creates one admin user, nothing else. Verified
+    benignly by listing the databases, reading a seeded canary point, writing,
+    reading back and dropping one probe database and creating, listing and
+    dropping one probe admin user.
+  vuln_refs: [VS-MISCONF-INFLUXDB-UNAUTH]
+  cwe: [CWE-306]
+  severity: high
+  class: [misconfig, exposure]
+  tags: [influxdb, influxdata, database, unauth, missing-authentication, misconfiguration, config-axis]
+  references:
+    - https://docs.influxdata.com/influxdb/v1/administration/authentication_and_authorization/
+    - https://docs.influxdata.com/influxdb/v1/administration/config/#auth-enabled
+    - https://docs.influxdata.com/influxdb/v1/tools/api/
+    - https://hub.docker.com/_/influxdb
+    - https://cwe.mitre.org/data/definitions/306.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:CVE-2019-20933"]
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: image
+  image: influxdb:1.8.10
+  digest: sha256:299ebda2c7e308dbef42e26ac9b8fd1d9b3bcb8a0aee80c6509aa0219c1d0290
+
+service:
+  ports:
+    - { container: 8086, protocol: http }
+  healthcheck:
+    http: { path: /ping, status: 204 }
+    timeout: 180s
+
+states:
+  vulnerable:
+    overlay:
+      - { src: files/common/vs-seed.sh, dest: /opt/vulnsuite/vs-seed.sh, mode: "0755" }
+    seed:
+      - run: /opt/vulnsuite/vs-seed.sh
+    verify:
+      - http:
+          path: /ping
+          status: 204
+          header_matches: { X-Influxdb-Version: '^1\.8\.10$' }
+      - http:
+          path: "/query?q=SHOW+DATABASES"
+          status: 200
+          body_matches: '"name":"databases","columns":\["name"\],"values":\[.*\["vsdemo"\]'
+          header_absent: [WWW-Authenticate]
+      - http:
+          path: "/query?db=vsdemo&q=SELECT+token+FROM+canary"
+          status: 200
+          body_matches: '"name":"canary","columns":\["time","token"\],"values":\[\["2023-11-14T22:13:20Z","vs-canary-9b2f6d41c7e8"\]\]'
+      - http:
+          method: POST
+          path: "/query?q=CREATE+DATABASE+vsprobe"
+          status: 200
+          body_matches: '^\{"results":\[\{"statement_id":0\}\]\}\s*$'
+      - http:
+          method: POST
+          path: "/write?db=vsprobe&precision=s"
+          body: "probe value=1337i 1700000000"
+          status: 204
+          header_matches: { X-Influxdb-Version: '^1\.8\.10$' }
+          header_absent: [X-Influxdb-Error]
+      - http:
+          path: "/query?db=vsprobe&q=SELECT+value+FROM+probe"
+          status: 200
+          body_matches: '"name":"probe","columns":\["time","value"\],"values":\[\["2023-11-14T22:13:20Z",1337\]\]'
+      - http:
+          method: POST
+          path: "/query?q=DROP+DATABASE+vsprobe"
+          status: 200
+          body_matches: '^\{"results":\[\{"statement_id":0\}\]\}\s*$'
+      - http:
+          method: POST
+          path: "/query?q=CREATE+USER+vsprobe+WITH+PASSWORD+%27vs-probe-2Jk8%27+WITH+ALL+PRIVILEGES"
+          status: 200
+          body_matches: '^\{"results":\[\{"statement_id":0\}\]\}\s*$'
+      - http:
+          path: "/query?q=SHOW+USERS"
+          status: 200
+          body_matches: '"columns":\["user","admin"\],"values":\[\["vsprobe",true\]\]'
+      - http:
+          method: POST
+          path: "/query?q=DROP+USER+vsprobe"
+          status: 200
+          body_matches: '^\{"results":\[\{"statement_id":0\}\]\}\s*$'
+      - http:
+          path: "/query?q=SHOW+USERS"
+          status: 200
+          body_matches: '"columns":\["user","admin"\]\}\]\}\]\}\s*$'
+          body_absent: vsprobe
+      - http:
+          path: "/query?q=SHOW+DATABASES"
+          status: 200
+          body_matches: '\["vsdemo"\]'
+          body_absent: vsprobe
+  patched:
+    environment:
+      INFLUXDB_HTTP_AUTH_ENABLED: "true"
+      INFLUXDB_ADMIN_USER: admin
+      INFLUXDB_ADMIN_PASSWORD: vs-5Wd9KpT3nXc7LqB2
+    overlay:
+      - { src: files/common/vs-seed.sh, dest: /opt/vulnsuite/vs-seed.sh, mode: "0755" }
+    seed:
+      - run: /opt/vulnsuite/vs-seed.sh
+    verify:
+      - http:
+          path: /ping
+          status: 204
+          header_matches: { X-Influxdb-Version: '^1\.8\.10$' }
+      - http:
+          path: "/query?q=SHOW+DATABASES"
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic realm="InfluxDB"$' }
+          body_matches: '^\{"error":"unable to parse authentication credentials"\}\s*$'
+          body_absent: '"results"'
+      - http:
+          path: "/query?db=vsdemo&q=SELECT+token+FROM+canary"
+          status: 401
+          body_matches: '"error":"unable to parse authentication credentials"'
+          body_absent: vs-canary-9b2f6d41c7e8
+      - http:
+          method: POST
+          path: "/query?q=CREATE+DATABASE+vsprobe"
+          status: 401
+          body_matches: '"error":"unable to parse authentication credentials"'
+          body_absent: '"results"'
+      - http:
+          method: POST
+          path: "/write?db=vsdemo&precision=s"
+          body: "probe value=1337i 1700000000"
+          status: 401
+          body_matches: '"error":"unable to parse authentication credentials"'
+      - http:
+          method: POST
+          path: "/query?q=CREATE+USER+vsprobe+WITH+PASSWORD+%27vs-probe-2Jk8%27+WITH+ALL+PRIVILEGES"
+          status: 401
+          body_matches: '"error":"unable to parse authentication credentials"'
+          body_absent: '"results"'
+      - http:
+          path: "/query?db=vsdemo&q=SELECT+token+FROM+canary"
+          headers: { Authorization: "Basic YWRtaW46dnMtd3Jvbmc=" }
+          status: 401
+          body_matches: '^\{"error":"authorization failed"\}\s*$'
+          body_absent: vs-canary-9b2f6d41c7e8
+      - http:
+          path: "/query?q=SHOW+DATABASES"
+          headers: { Authorization: "Basic YWRtaW46dnMtNVdkOUtwVDNuWGM3THFCMg==" }
+          status: 200
+          body_matches: '"name":"databases","columns":\["name"\],"values":\[.*\["vsdemo"\]'
+          body_absent: vsprobe
+      - http:
+          path: "/query?db=vsdemo&q=SELECT+token+FROM+canary"
+          headers: { Authorization: "Basic YWRtaW46dnMtNVdkOUtwVDNuWGM3THFCMg==" }
+          status: 200
+          body_matches: '"name":"canary","columns":\["time","token"\],"values":\[\["2023-11-14T22:13:20Z","vs-canary-9b2f6d41c7e8"\]\]'
+      - http:
+          path: "/query?db=vsdemo&q=SHOW+MEASUREMENTS"
+          headers: { Authorization: "Basic YWRtaW46dnMtNVdkOUtwVDNuWGM3THFCMg==" }
+          status: 200
+          body_matches: '"name":"measurements","columns":\["name"\],"values":\[\["canary"\]\]'
+      - http:
+          path: "/query?q=SHOW+USERS"
+          headers: { Authorization: "Basic YWRtaW46dnMtNVdkOUtwVDNuWGM3THFCMg==" }
+          status: 200
+          body_matches: '"columns":\["user","admin"\],"values":\[\["admin",true\]\]'
