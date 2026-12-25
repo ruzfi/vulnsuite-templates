@@ -1,0 +1,89 @@
+apiVersion: vulnsuite/v1
+kind: Target
+metadata:
+  id: java-jdwp-remote-debug-exposure
+  summary: >-
+    A JVM is safe by default, but starting it with the JDWP debug agent bound to
+    every interface (-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:8000,
+    here Tomcat's "catalina.sh jpda run" with JPDA_ADDRESS=*:8000) lets any
+    client that reaches the port attach a debugger without authentication and
+    invoke arbitrary methods in the running JVM (CWE-489). Verified by the
+    JDWP handshake echo and by an in-container JDI client that attaches over
+    the non-loopback address and invokes harmless methods in the Tomcat JVM.
+  vuln_refs: [VS-MISCONF-JAVA-JDWP]
+  cwe: [CWE-489]
+  severity: critical
+  class: [exposure, misconfig]
+  tags: [java, jdwp, tomcat, debug, rce, runtime, misconfiguration, config-axis]
+  references:
+    - https://docs.oracle.com/en/java/javase/17/docs/specs/jdwp/jdwp-spec.html
+    - https://docs.oracle.com/en/java/javase/17/docs/specs/jpda/conninv.html
+    - https://tomcat.apache.org/tomcat-9.0-doc/RUNNING.txt
+    - https://www.wiz.io/blog/exposed-jdwp-exploited-in-the-wild
+    - https://cwe.mitre.org/data/definitions/489.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:jdwp-detect"]
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: build
+  context: build
+  dockerfile: Dockerfile
+
+service:
+  ports: [ { container: 8080, protocol: http }, { container: 8000, protocol: tcp, publish: true } ]
+  healthcheck:
+    http: { path: /, status: 200 }
+    timeout: 90s
+
+states:
+  vulnerable:
+    command: [catalina.sh, jpda, run]
+    environment:
+      JPDA_ADDRESS: "*:8000"
+    verify:
+      - http:
+          method: GET
+          path: "/"
+          status: 200
+          body_matches: "<title>Apache Tomcat/9\\.0\\.125</title>"
+      - net:
+          port: 8000
+          timeout: 10
+          steps:
+            - send: "JDWP-Handshake"
+              expect: "^JDWP-Handshake$"
+              read: 14
+      - exec:
+          run: "tr '\\0' ' ' </proc/1/cmdline"
+          expect_exit: 0
+          stdout_matches: '-agentlib:jdwp=transport=dt_socket,address=\*:8000,server=y,suspend=n .*org\.apache\.catalina\.startup\.Bootstrap start'
+      - exec:
+          run: "java /opt/vs/JdwpProbe.java"
+          expect_exit: 0
+          stdout_matches: '(?s)control: http=200 page=served\n.*attach: jdwp=open via=non-loopback vm=OpenJDK_64-Bit_Server_VM thread=http-nio-8080-exec eval=vs-jdwp-1337 main=org\.apache\.catalina\.startup\.Bootstrap http=200 page=served'
+          timeout: 90
+  patched:
+    command: [catalina.sh, run]
+    verify:
+      - http:
+          method: GET
+          path: "/"
+          status: 200
+          body_matches: "<title>Apache Tomcat/9\\.0\\.125</title>"
+      - exec:
+          run: "tr '\\0' ' ' </proc/1/cmdline | grep -c -e jdwp -e Xrunjdwp -e Xdebug; tr '\\0' ' ' </proc/1/cmdline"
+          expect_exit: 0
+          stdout_matches: '^0\n/opt/java/openjdk/bin/java .*org\.apache\.catalina\.startup\.Bootstrap start'
+      - exec:
+          run: "java /opt/vs/JdwpProbe.java"
+          expect_exit: 0
+          stdout_matches: '(?s)control: http=200 page=served\n.*attach: jdwp=refused loopback=refused'
+          timeout: 90
