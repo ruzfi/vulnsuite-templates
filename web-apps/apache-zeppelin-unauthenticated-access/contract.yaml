@@ -1,0 +1,101 @@
+apiVersion: vulnsuite/v1
+kind: Target
+metadata:
+  id: apache-zeppelin-unauthenticated-access
+  summary: >-
+    Apache Zeppelin allows anonymous access unless a conf/shiro.ini is present,
+    which is how the distribution ships: any network client that reaches the
+    server can use the REST API to create a note and run a %sh paragraph, which
+    is remote command execution by design (CWE-306). The patched state adds a
+    shiro.ini that requires a login for every API path. Verified benignly by
+    running one echo of a marker in a note the probe creates and deletes.
+  vuln_refs: [VS-MISCONF-ZEPPELIN-NOAUTH]
+  cwe: [CWE-306]
+  severity: critical
+  class: [misconfig]
+  tags: [apache, zeppelin, notebook, java, unauth, rce, misconfiguration, config-axis]
+  references:
+    - https://zeppelin.apache.org/docs/0.12.0/setup/security/shiro_authentication.html
+    - https://zeppelin.apache.org/docs/0.12.0/usage/rest_api/notebook.html
+    - https://zeppelin.apache.org/docs/0.12.0/interpreter/shell.html
+    - https://cwe.mitre.org/data/definitions/306.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:apache-zeppelin-unauth"]
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: build
+  context: src
+  dockerfile: Dockerfile
+
+service:
+  ports: [ { container: 8080, protocol: http } ]
+  healthcheck:
+    http: { path: /api/version, status: 200 }
+    timeout: 180s
+
+states:
+  vulnerable:
+    verify:
+      - http:
+          method: GET
+          path: /api/notebook
+          status: 200
+          header_matches: { Content-Type: "application/json" }
+          header_absent: [Location]
+          body_matches: '"path":"/Spark Tutorial/'
+      - exec:
+          run: /usr/local/bin/vs-zeppelin-probe
+          expect_exit: 0
+          timeout: 180
+          stdout_matches: '^client: anonymous\ntarget: non-loopback yes\nticket: 200 principal=anonymous\nnotes-before: 200 listed\nnote-create: 200 created\nparagraph-create: 200 created\nrun: 200 SUCCESS\noutput: vs-zeppelin-1337 by zeppelin\ninterpreter-process: spawned\ninterpreter-restart: 200\nnote-delete: 200\nnotes-after: same as before\ncleanup: no interpreter process\n$'
+  patched:
+    overlay:
+      - { src: files/patched/shiro.ini, dest: conf/shiro.ini }
+    verify:
+      - http:
+          method: GET
+          path: /api/notebook
+          status: 302
+          header_matches: { Location: '/api/login$' }
+          body_absent: '"path":'
+      - http:
+          method: POST
+          path: /api/notebook
+          headers: { Content-Type: "application/json" }
+          body: '{"name":"vs-probe-http"}'
+          status: 302
+          header_matches: { Location: '/api/login$' }
+          body_absent: '"status":"OK"'
+      - http:
+          method: POST
+          path: /api/login
+          headers: { Content-Type: "application/x-www-form-urlencoded" }
+          body: "userName=vsoperator&password=vs-wrong"
+          status: 403
+          body_matches: '"status":"FORBIDDEN"'
+          body_absent: '"ticket"'
+      - http:
+          method: POST
+          path: /api/login
+          headers: { Content-Type: "application/x-www-form-urlencoded" }
+          body: "userName=vsoperator&password=Vs-Zeppelin-4b8e27c19fd3"
+          status: 200
+          body_matches: '"principal":"vsoperator"'
+      - exec:
+          run: /usr/local/bin/vs-zeppelin-probe
+          expect_exit: 0
+          timeout: 180
+          stdout_matches: '^client: anonymous\ntarget: non-loopback yes\nticket: 302 location=/api/login\nnotes-before: 302 location=/api/login\nnote-create: 302 location=/api/login\ninterpreter-process: none spawned\ncleanup: no interpreter process\n$'
+      - exec:
+          run: /usr/local/bin/vs-zeppelin-probe --user vsoperator --password Vs-Zeppelin-4b8e27c19fd3
+          expect_exit: 0
+          timeout: 180
+          stdout_matches: '^client: login\ntarget: non-loopback yes\nlogin: 200 principal=vsoperator\nticket: 200 principal=vsoperator\nnotes-before: 200 listed\nnote-create: 200 created\nparagraph-create: 200 created\nrun: 200 SUCCESS\noutput: vs-zeppelin-1337 by zeppelin\ninterpreter-process: spawned\ninterpreter-restart: 200\nnote-delete: 200\nnotes-after: same as before\ncleanup: no interpreter process\n$'
