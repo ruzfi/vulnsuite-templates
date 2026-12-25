@@ -1,0 +1,103 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: code-server-unauthenticated-access
+  summary: >-
+    code-server (VS Code in the browser) started with --auth none and bound to
+    all interfaces: any network client gets the full workbench, can read any
+    file the service user can read over HTTP, and can open the remote
+    management connection and start a terminal process, which is remote code
+    execution by design (CWE-306). The patched state runs the default
+    --auth password, so every such request is redirected to /login or refused
+    with 401. Verified benignly by reading /etc/passwd and by running one
+    short-lived shell that prints a marker and the user name; nothing is
+    written.
+  vuln_refs: [VS-MISCONF-CODE-SERVER-NOAUTH]
+  cwe: [CWE-306]
+  severity: critical
+  class: [misconfig]
+  tags: [code-server, vscode, coder, ide, unauth, rce, file-read, misconfiguration, config-axis]
+  references:
+    - https://coder.com/docs/code-server/guide#expose-code-server
+    - https://coder.com/docs/code-server/FAQ#how-do-i-change-the-password
+    - https://github.com/coder/code-server/blob/v4.151.0/docs/guide.md
+    - https://cwe.mitre.org/data/definitions/306.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: custom-only
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: image
+  image: codercom/code-server:4.151.0
+  digest: sha256:b38b1610d4571f3d63ef45ee6382ec5737fc333224f3e2e5a10e53bcead028ea
+
+service:
+  ports:
+    - { container: 8080, protocol: http }
+  healthcheck:
+    http: { path: /healthz, status: 200 }
+    timeout: 90s
+
+states:
+  vulnerable:
+    command: ["--auth", "none"]
+    overlay:
+      - { src: files/common/vs-code-server-probe, dest: /usr/local/bin/vs-code-server-probe, mode: "0755" }
+    verify:
+      - http:
+          method: GET
+          path: "/?folder=/home/coder"
+          status: 200
+          body_matches: 'id="vscode-workbench-web-configuration"'
+          body_absent: 'code-server login'
+      - http:
+          method: GET
+          path: "/stable-65ea9ef6762a592e3cf1bf0d5ca810d8d86b86f4/vscode-remote-resource?path=/etc/passwd"
+          status: 200
+          body_matches: 'root:x:0:0:[\s\S]*coder:x:1000:1000:'
+      - exec:
+          run: /usr/local/bin/vs-code-server-probe
+          expect_exit: 0
+          timeout: 90
+          stdout_matches: '^client: anonymous\ntarget: non-loopback yes\nroot: 302 location=\./\?folder=/home/coder\nworkbench: 200 web configuration served, commit found\nfile-read: 200 /etc/passwd has root:x:0:0 and coder:x:1000\nsocket: 101 upgraded\nhandshake: ok, management connection\nterminal: created, /bin/sh\noutput: vs-code-server-1337 coder\nexit: 0\ncleanup: no probe process\n$'
+  patched:
+    command: ["--auth", "password"]
+    environment:
+      PASSWORD: Vs-Code-Server-5b1e97c3a40d
+    overlay:
+      - { src: files/common/vs-code-server-probe, dest: /usr/local/bin/vs-code-server-probe, mode: "0755" }
+    verify:
+      - http:
+          method: GET
+          path: "/?folder=/home/coder"
+          status: 302
+          header_matches: { Location: '^\./login\?folder=/home/coder' }
+          body_absent: 'vscode-workbench-web-configuration'
+      - http:
+          method: GET
+          path: "/stable-65ea9ef6762a592e3cf1bf0d5ca810d8d86b86f4/vscode-remote-resource?path=/etc/passwd"
+          status: 401
+          body_matches: '"error":\s*"Unauthorized"'
+          body_absent: 'root:x:0:0:'
+      - http:
+          method: GET
+          path: /login
+          status: 200
+          body_matches: '<title>code-server login</title>'
+      - exec:
+          run: /usr/local/bin/vs-code-server-probe
+          expect_exit: 0
+          timeout: 90
+          stdout_matches: '^client: anonymous\ntarget: non-loopback yes\nroot: 302 location=\./login\nworkbench: 302 location=\./login\?folder=/home/coder&to=\nfile-read: 401 \{"error":"Unauthorized"\}\nsocket: 401 upgrade refused\nterminal: not created\ncleanup: no probe process\n$'
+      - exec:
+          run: /usr/local/bin/vs-code-server-probe --password Vs-Code-Server-5b1e97c3a40d
+          expect_exit: 0
+          timeout: 90
+          stdout_matches: '^client: password\ntarget: non-loopback yes\nlogin: 302 session cookie\nroot: 302 location=\./\?folder=/home/coder\nworkbench: 200 web configuration served, commit found\nfile-read: 200 /etc/passwd has root:x:0:0 and coder:x:1000\nsocket: 101 upgraded\nhandshake: ok, management connection\nterminal: created, /bin/sh\noutput: vs-code-server-1337 coder\nexit: 0\ncleanup: no probe process\n$'
