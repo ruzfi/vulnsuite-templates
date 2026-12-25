@@ -1,0 +1,109 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: ttyd-unauthenticated-access
+  summary: >-
+    ttyd (a terminal shared over the web) started writable with -W and without
+    the -c credential option: the page, the /token endpoint and the /ws
+    WebSocket need no login, so any network client that reaches the port gets
+    an interactive shell as the user ttyd runs as, which is remote code
+    execution by design (CWE-306). The patched state runs the same release
+    with -c, so every request without the HTTP Basic credential is answered
+    with 401 and the WebSocket upgrade is dropped. Verified benignly by typing
+    one echo line into a shell and reading the marker back; nothing is written.
+  vuln_refs: [VS-MISCONF-TTYD-NOAUTH]
+  cwe: [CWE-306]
+  severity: critical
+  class: [misconfig]
+  tags: [ttyd, web-terminal, websocket, unauth, rce, misconfiguration, config-axis]
+  references:
+    - https://github.com/tsl0922/ttyd/blob/1.7.7/README.md
+    - https://github.com/tsl0922/ttyd/blob/1.7.7/man/ttyd.man.md
+    - https://github.com/tsl0922/ttyd/wiki/Example-Usage
+    - https://cwe.mitre.org/data/definitions/306.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: custom-only
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: image
+  image: tsl0922/ttyd:1.7.7
+  digest: sha256:9a058c087bca6df456cb728514eafe778ea384369a622b3604c8b5256b67237d
+
+service:
+  ports:
+    - { container: 7681, protocol: http }
+  healthcheck:
+    tcp: { port: 7681 }
+    timeout: 60s
+
+states:
+  vulnerable:
+    command: ["ttyd", "-W", "bash"]
+    overlay:
+      - { src: files/common/vs-ttyd-probe, dest: /usr/local/bin/vs-ttyd-probe, mode: "0755" }
+    verify:
+      - http:
+          method: GET
+          path: /
+          status: 200
+          header_absent: [WWW-Authenticate]
+          body_matches: '<title>ttyd - Terminal</title>'
+      - http:
+          method: GET
+          path: /token
+          status: 200
+          header_absent: [WWW-Authenticate]
+          body_matches: '^\{"token":\s*""\}$'
+      - exec:
+          run: /usr/local/bin/vs-ttyd-probe
+          expect_exit: 0
+          timeout: 60
+          stdout_matches: '^client: anonymous\ntarget: non-loopback yes\nindex: 200 terminal page\ntoken: 200 empty\nsocket: 101 upgraded, subprotocol tty\nterminal: started\noutput: vs-ttyd-1337 root\ncleanup: no shell left\n$'
+  patched:
+    command: ["ttyd", "-W", "-c", "vsadmin:Vs-Ttyd-9c41e7d20b6a", "bash"]
+    overlay:
+      - { src: files/common/vs-ttyd-probe, dest: /usr/local/bin/vs-ttyd-probe, mode: "0755" }
+    verify:
+      - http:
+          method: GET
+          path: /
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic realm="ttyd"' }
+          body_absent: 'ttyd - Terminal'
+      - http:
+          method: GET
+          path: /token
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic realm="ttyd"' }
+          body_absent: 'token'
+      - http:
+          method: GET
+          path: /token
+          headers: { Authorization: "Basic dnNhZG1pbjp2cy13cm9uZw==" }
+          status: 401
+          header_matches: { WWW-Authenticate: '^Basic realm="ttyd"' }
+          body_absent: 'token'
+      - http:
+          method: GET
+          path: /token
+          headers: { Authorization: "Basic dnNhZG1pbjpWcy1UdHlkLTljNDFlN2QyMGI2YQ==" }
+          status: 200
+          body_matches: '^\{"token":\s*"dnNhZG1pbjpWcy1UdHlkLTljNDFlN2QyMGI2YQ=="\}$'
+      - exec:
+          run: /usr/local/bin/vs-ttyd-probe
+          expect_exit: 0
+          timeout: 60
+          stdout_matches: '^client: anonymous\ntarget: non-loopback yes\nindex: 401 Basic realm="ttyd"\ntoken: 401\nsocket: closed without a response, upgrade refused\nterminal: not started\n$'
+      - exec:
+          run: /usr/local/bin/vs-ttyd-probe --user vsadmin --password Vs-Ttyd-9c41e7d20b6a
+          expect_exit: 0
+          timeout: 60
+          stdout_matches: '^client: vsadmin\ntarget: non-loopback yes\nindex: 200 terminal page\ntoken: 200 set\nsocket: 101 upgraded, subprotocol tty\nterminal: started\noutput: vs-ttyd-1337 root\ncleanup: no shell left\n$'
