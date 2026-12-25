@@ -1,0 +1,138 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: apache-dolphinscheduler-default-login
+  summary: >-
+    Apache DolphinScheduler standalone server whose built-in administrator
+    still has the password the initial schema ships, admin /
+    dolphinscheduler123. The console never asks for a new one, so anyone who
+    reaches port 12345 logs in through /dolphinscheduler/login as the
+    platform administrator: users, tenants, access tokens, data source
+    credentials, every project, and workflow definitions whose shell tasks
+    the workers run as an operating system user, which makes the login
+    command execution on every worker (CWE-1392). The patched state is the
+    same image with the password of the admin account changed through
+    users/update, nothing else. Verified benignly by logging in and reading
+    the account, the user list and the worker groups.
+  vuln_refs: [VS-MISCONF-APACHE-DOLPHINSCHEDULER-DEFAULT-LOGIN]
+  cwe: [CWE-1392]
+  severity: critical
+  class: [misconfig, default-login]
+  tags: [dolphinscheduler, apache, java, workflow-scheduler, default-credentials, misconfiguration, config-axis, multi-arch, heavy]
+  references:
+    - https://github.com/apache/dolphinscheduler/blob/3.2.2/docs/docs/en/guide/installation/standalone.md
+    - https://github.com/apache/dolphinscheduler/blob/3.2.2/docs/docs/en/guide/start/docker.md
+    - https://github.com/apache/dolphinscheduler/blob/3.2.2/dolphinscheduler-dao/src/main/resources/sql/dolphinscheduler_h2.sql
+    - https://hub.docker.com/r/apache/dolphinscheduler-standalone-server
+    - https://cwe.mitre.org/data/definitions/1392.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:dolphinscheduler-default-login"]
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+requires:
+  arch: [amd64, arm64]
+
+base:
+  kind: image
+  image: apache/dolphinscheduler-standalone-server:3.2.2
+  digest: sha256:e6c558bf48bb27ca23d4cabd88e687651915c527d6ebcc3d9aea7e60949d968a
+
+service:
+  ports:
+    - { container: 12345, protocol: http }
+  environment:
+    JAVA_OPTS: "-server -Xms512m -Xmx1g -Xmn256m -XX:+ExitOnOutOfMemoryError -Duser.timezone=UTC"
+  healthcheck:
+    http: { path: /dolphinscheduler/actuator/health, status: 200 }
+    timeout: 300s
+
+states:
+  vulnerable:
+    overlay:
+      - { src: files/common/vs-seed.sh, dest: /opt/vulnsuite/vs-seed.sh }
+      - { src: files/common/vs-probe.sh, dest: /opt/vulnsuite/vs-probe.sh }
+    seed:
+      - run: "sh /opt/vulnsuite/vs-seed.sh"
+    verify:
+      - http:
+          path: /dolphinscheduler/actuator/health
+          status: 200
+          body_matches: '^\{"status":"UP","components":\{[^\n]*"api":\{"status":"UP"\}[^\n]*"database":"H2"[^\n]*"worker":\{"status":"UP"\}'
+      - http:
+          path: /dolphinscheduler/users/get-user-info
+          status: 401
+          body_absent: userName
+      - http:
+          path: /dolphinscheduler/users/get-user-info
+          headers: { Cookie: "sessionId=00000000-0000-4000-8000-000000000000" }
+          status: 401
+          body_absent: userName
+      - http:
+          method: POST
+          path: /dolphinscheduler/login
+          headers: { Content-Type: application/x-www-form-urlencoded }
+          body: "userName=admin&userPassword=vs-wrong"
+          status: 200
+          body_matches: '^\{"code":10013,"msg":"user name or password error","data":null,'
+          body_absent: sessionId
+      - http:
+          method: POST
+          path: /dolphinscheduler/login
+          headers: { Content-Type: application/x-www-form-urlencoded }
+          body: "userName=admin&userPassword=dolphinscheduler123"
+          status: 200
+          body_matches: '^\{"code":0,"msg":"login success","data":\{"securityConfigType":"PASSWORD","sessionId":"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}"\},'
+      - exec:
+          run: "sh /opt/vulnsuite/vs-probe.sh dolphinscheduler123"
+          expect_exit: 0
+          timeout: 90
+          stdout_matches: '^login: session issued\nuser info without session: 401\nuser info: 1 admin ADMIN_USER\nuser list: 1 admin ADMIN_USER of 1\nworker groups: \["default"\]\nsign out: 0 success\nuser info after sign out: 401\n$'
+  patched:
+    overlay:
+      - { src: files/common/vs-seed.sh, dest: /opt/vulnsuite/vs-seed.sh }
+      - { src: files/common/vs-probe.sh, dest: /opt/vulnsuite/vs-probe.sh }
+    seed:
+      - run: "sh /opt/vulnsuite/vs-seed.sh change-password"
+    verify:
+      - http:
+          path: /dolphinscheduler/actuator/health
+          status: 200
+          body_matches: '^\{"status":"UP","components":\{[^\n]*"api":\{"status":"UP"\}[^\n]*"database":"H2"[^\n]*"worker":\{"status":"UP"\}'
+      - http:
+          path: /dolphinscheduler/users/get-user-info
+          status: 401
+          body_absent: userName
+      - http:
+          method: POST
+          path: /dolphinscheduler/login
+          headers: { Content-Type: application/x-www-form-urlencoded }
+          body: "userName=admin&userPassword=dolphinscheduler123"
+          status: 200
+          body_matches: '^\{"code":10013,"msg":"user name or password error","data":null,'
+          body_absent: sessionId
+          header_absent: [Set-Cookie]
+      - exec:
+          run: "sh /opt/vulnsuite/vs-probe.sh dolphinscheduler123"
+          expect_exit: 0
+          timeout: 90
+          stdout_matches: '^login: refused: 10013 user name or password error\n$'
+      - http:
+          method: POST
+          path: /dolphinscheduler/login
+          headers: { Content-Type: application/x-www-form-urlencoded }
+          body: "userName=admin&userPassword=Vs-6hT3qW9zNc4Rb8Lm2"
+          status: 200
+          body_matches: '^\{"code":0,"msg":"login success","data":\{"securityConfigType":"PASSWORD","sessionId":"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}"\},'
+      - exec:
+          run: "sh /opt/vulnsuite/vs-probe.sh Vs-6hT3qW9zNc4Rb8Lm2"
+          expect_exit: 0
+          timeout: 90
+          stdout_matches: '^login: session issued\nuser info without session: 401\nuser info: 1 admin ADMIN_USER\nuser list: 1 admin ADMIN_USER of 1\nworker groups: \["default"\]\nsign out: 0 success\nuser info after sign out: 401\n$'
