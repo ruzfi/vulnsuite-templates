@@ -1,0 +1,38 @@
+#!/bin/bash
+# Remote-client probe for the Bolt port, run inside the target container with
+# the image's own cypher-shell against the container's non-loopback address.
+# The NEO4J_* environment is cleared first, so it holds nothing a network
+# client would not have.
+# Usage: vs-bolt-probe [user password]
+user="${1:-}"
+password="${2:-}"
+
+addr=$(hostname -i 2>/dev/null | awk '{print $1}')
+case "$addr" in
+  ""|127.*|::1) echo "target: non-loopback no"; exit 1 ;;
+esac
+echo "target: non-loopback yes"
+
+for v in $(compgen -e | grep '^NEO4J_'); do unset "$v"; done
+cd /tmp || exit 1
+
+query="MATCH (c:Canary {name: 'marker'}) RETURN 'token=' + c.token"
+
+session() {
+  local label=$1 out
+  shift
+  if out=$(cypher-shell -a "bolt://$addr:7687" --format plain "$@" "$query" </dev/null 2>&1); then
+    echo "$label: ok $(printf '%s\n' "$out" | tail -n 1 | tr -d '"')"
+  else
+    echo "$label: refused reason=$(printf '%s\n' "$out" | head -n 1)"
+  fi
+}
+
+session "anonymous bolt"
+
+if [ -n "$user" ]; then
+  session "wrong password bolt" -u "$user" -p vs-wrong
+  session "password bolt" -u "$user" -p "$password"
+else
+  echo "password: skipped, authentication is disabled"
+fi
