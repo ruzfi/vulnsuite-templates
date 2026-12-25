@@ -1,0 +1,84 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: openldap-anonymous-bind
+  summary: >-
+    An OpenLDAP slapd that accepts anonymous binds and whose database ACL ends
+    in "to * by * read" (the Debian package default) lets any client that can
+    reach TCP port 389 search the directory tree with no credentials and read
+    every user entry (names, mail addresses, phone and employee numbers).
+    The patched state adds "olcDisallows: bind_anon" and "olcRequires: authc",
+    so anonymous binds and unauthenticated searches are refused while an
+    authenticated account still reads the same entries. Verified benignly by
+    searching ou=people anonymously and reading three seeded person entries.
+  vuln_refs: [VS-MISCONF-OPENLDAP-ANON-BIND]
+  cwe: [CWE-284, CWE-306]
+  severity: medium
+  class: [misconfig]
+  tags: [openldap, slapd, ldap, anonymous, unauth, info-disclosure, misconfiguration, config-axis, debian]
+  references:
+    - https://www.openldap.org/doc/admin26/security.html
+    - https://www.openldap.org/software/man.cgi?query=slapd-config
+    - https://datatracker.ietf.org/doc/html/rfc4513
+    - https://cwe.mitre.org/data/definitions/306.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:ldap-anonymous-login-detect", "nmap:ldap-search"]
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: build
+  context: src
+  dockerfile: Dockerfile
+
+service:
+  ports:
+    - { container: 389, protocol: tcp }
+  healthcheck:
+    tcp: { port: 389 }
+    timeout: 60s
+
+states:
+  vulnerable:
+    verify:
+      - exec:
+          run: "vs-ldap-probe"
+          expect_exit: 0
+          stdout_matches: '^search as anonymous: ok\nentry: amara\.okafor amara\.okafor@example\.org vs-canary-4d7a19c2\nentry: jonas\.lindqvist jonas\.lindqvist@example\.org vs-canary-b06e53f8\nentry: mei\.tanaka mei\.tanaka@example\.org vs-canary-91c3e7a5\nuserPassword values: 0\n?$'
+          timeout: 30
+      - exec:
+          run: "vs-ldap-nobind"
+          expect_exit: 0
+          stdout_matches: '^search without bind: resultCode 0, 3 entries\nentry: amara\.okafor amara\.okafor@example\.org vs-canary-4d7a19c2\nentry: jonas\.lindqvist jonas\.lindqvist@example\.org vs-canary-b06e53f8\nentry: mei\.tanaka mei\.tanaka@example\.org vs-canary-91c3e7a5\n?$'
+          timeout: 30
+      - exec:
+          run: "VS_LDAP_PASSWORD=vs-Ldap-7a3f2e61 vs-ldap-probe uid=vs-reader,ou=services,dc=example,dc=org"
+          expect_exit: 0
+          stdout_matches: '^search as uid=vs-reader,ou=services,dc=example,dc=org: ok\nentry: amara\.okafor amara\.okafor@example\.org vs-canary-4d7a19c2\nentry: jonas\.lindqvist jonas\.lindqvist@example\.org vs-canary-b06e53f8\nentry: mei\.tanaka mei\.tanaka@example\.org vs-canary-91c3e7a5\nuserPassword values: 0\n?$'
+          timeout: 30
+  patched:
+    overlay:
+      - { src: files/patched/config.ldif, dest: config.ldif }
+    verify:
+      - exec:
+          run: "vs-ldap-probe"
+          expect_exit: 0
+          stdout_matches: '^search as anonymous: refused \(rc 48: ldap_bind: Inappropriate authentication \(48\) additional info: anonymous bind disallowed\)\n?$'
+          timeout: 30
+      - exec:
+          run: "vs-ldap-nobind"
+          expect_exit: 0
+          stdout_matches: '^search without bind: resultCode 53 \(authentication required\), 0 entries\n?$'
+          timeout: 30
+      - exec:
+          run: "VS_LDAP_PASSWORD=vs-Ldap-7a3f2e61 vs-ldap-probe uid=vs-reader,ou=services,dc=example,dc=org"
+          expect_exit: 0
+          stdout_matches: '^search as uid=vs-reader,ou=services,dc=example,dc=org: ok\nentry: amara\.okafor amara\.okafor@example\.org vs-canary-4d7a19c2\nentry: jonas\.lindqvist jonas\.lindqvist@example\.org vs-canary-b06e53f8\nentry: mei\.tanaka mei\.tanaka@example\.org vs-canary-91c3e7a5\nuserPassword values: 0\n?$'
+          timeout: 30
