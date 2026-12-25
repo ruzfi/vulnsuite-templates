@@ -1,0 +1,110 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: node-red-unauthenticated-access
+  summary: >-
+    Node-RED ships with adminAuth commented out in settings.js, so the editor
+    and the admin HTTP API need no login: any network client that reaches the
+    server can read every deployed flow and deploy a new one with an exec node,
+    which runs operating system commands as the Node-RED service user
+    (CWE-306). The patched state runs the same image with adminAuth configured
+    for one administrator. Verified benignly by deploying one flow that echoes
+    a marker, reading the output back and deleting the flow.
+  vuln_refs: [VS-MISCONF-NODE-RED-NOAUTH]
+  cwe: [CWE-306]
+  severity: critical
+  class: [misconfig]
+  tags: [node-red, nodejs, iot, unauth, rce, misconfiguration, config-axis]
+  references:
+    - https://nodered.org/docs/user-guide/runtime/securing-node-red
+    - https://nodered.org/docs/api/admin/methods/
+    - https://nodered.org/docs/api/admin/oauth
+    - https://cwe.mitre.org/data/definitions/306.html
+  maintainer: ruzfi
+  added: "2026-12-25"
+  fidelity: real
+  detection: scanner
+  detected_by: ["nuclei:node-red-unauth"]
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: image
+  image: nodered/node-red:4.1.2
+  digest: sha256:216e7403aab9888f7e68de9e468fed31bb9d7b2d38117c08e645095a63658a2f
+
+service:
+  ports:
+    - { container: 1880, protocol: http }
+  healthcheck:
+    http: { path: /, status: 200 }
+    timeout: 90s
+
+states:
+  vulnerable:
+    overlay:
+      - { src: files/common/vs-nodered-probe, dest: /usr/local/bin/vs-nodered-probe, mode: "0755" }
+    verify:
+      - http:
+          method: GET
+          path: /flows
+          status: 200
+          header_matches: { Content-Type: '^application/json' }
+          header_absent: [WWW-Authenticate]
+          body_matches: '^\[\{"id":"[^"]+","type":"tab","label":"Flow 1"'
+      - http:
+          method: GET
+          path: /auth/login
+          status: 200
+          body_matches: '^\{\}$'
+      - exec:
+          run: /usr/local/bin/vs-nodered-probe
+          expect_exit: 0
+          timeout: 60
+          stdout_matches: '^client: anonymous\ntarget: non-loopback yes\nsettings: 200 version=yes user=none\nflows-before: 200 listed\nflow-create: 200 created\noutput: vs-nodered-1337 by node-red\nflow-delete: 204\nflows-after: same as before\n$'
+  patched:
+    overlay:
+      - { src: files/common/vs-nodered-probe, dest: /usr/local/bin/vs-nodered-probe, mode: "0755" }
+      - { src: files/patched/settings.js, dest: /data/settings.js, mode: "0644" }
+    verify:
+      - http:
+          method: GET
+          path: /flows
+          status: 401
+          header_matches: { WWW-Authenticate: '^Bearer realm="Users"' }
+          body_absent: '"type":"tab"'
+      - http:
+          method: POST
+          path: /flow
+          headers: { Content-Type: "application/json" }
+          body: '{"label":"vs-probe-http","nodes":[]}'
+          status: 401
+          header_matches: { WWW-Authenticate: '^Bearer realm="Users"' }
+          body_absent: '"id"'
+      - http:
+          method: GET
+          path: /auth/login
+          status: 200
+          body_matches: '"type":"credentials"'
+      - http:
+          method: POST
+          path: /auth/token
+          headers: { Content-Type: "application/x-www-form-urlencoded" }
+          body: "client_id=node-red-editor&grant_type=password&scope=*&username=vsadmin&password=vs-wrong"
+          status: 403
+          body_matches: '"error":"invalid_grant"'
+          body_absent: 'access_token'
+      - exec:
+          run: /usr/local/bin/vs-nodered-probe
+          expect_exit: 0
+          timeout: 60
+          stdout_matches: '^client: anonymous\ntarget: non-loopback yes\nsettings: 401\nflows-before: 401\nflow-create: 401\n$'
+      - exec:
+          run: /usr/local/bin/vs-nodered-probe --user vsadmin --password Vs-NodeRED-4974083fd3d73588
+          expect_exit: 0
+          timeout: 60
+          stdout_matches: '^client: vsadmin\ntarget: non-loopback yes\nlogin: 200\nsettings: 200 version=yes user=vsadmin\nflows-before: 200 listed\nflow-create: 200 created\noutput: vs-nodered-1337 by node-red\nflow-delete: 204\nflows-after: same as before\nrevoke: 200\n$'
