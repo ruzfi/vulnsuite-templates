@@ -1,0 +1,81 @@
+apiVersion: vulnsuite/v1
+kind: Target
+
+metadata:
+  id: ecshop-3.6.0-user-referer-sqli-rce
+  summary: >-
+    ECShop's sign-in page (user.php?act=login) puts the request's Referer
+    header into the page as the back_act field. The template engine then
+    splits its finished output on a fixed marker string that is the same on
+    every installation and treats the text between two markers as a call to
+    an insert_ function with serialized arguments. A Referer carrying the
+    marker reaches insert_ads(), which puts the id and num arguments into a
+    SQL query unescaped; a UNION row supplies the ad position template, and
+    the engine compiles that template into PHP and evaluates it. A remote
+    client without an account reads the database and runs PHP code on the
+    web server with one GET request.
+  vuln_refs: [VS-VULN-ECSHOP-USER-REFERER-SQLI-RCE]
+  cwe: [CWE-89, CWE-94]
+  severity: critical
+  class: [vuln]
+  tags: [ecshop, ecommerce, php, sqli, rce, unauth, needs-db]
+  references:
+    - https://paper.seebug.org/691/
+    - https://github.com/vulhub/vulhub/tree/master/ecshop/xianzhi-2017-02-82239600
+    - https://github.com/shopex/ecshop
+  maintainer: ruzfi
+  added: "2026-12-25"
+  disclosed: "2018-08-31"
+  fidelity: real
+  detection: custom-only
+  detected_by: ["nuclei:ecshop-sqli"]
+  verified_on:
+    date: "2026-12-25"
+    vulnsuite: v0.9.4
+    host: linux/arm64
+    states: [vulnerable, patched]
+
+base:
+  kind: build
+  context: src
+
+service:
+  ports:
+    - { container: 80, protocol: http }
+  environment:
+    VS_DB_PASSWORD: vs-db-ecshop
+    VS_ADMIN_PASSWORD: VulnsuiteDemo-3600
+  sidecars:
+    - name: db
+      image: mariadb:10.6
+      digest: sha256:75079c0fb96894284d00d035bc4bef94234814f6f6c28b79877bc69d3285d760
+      environment:
+        MARIADB_DATABASE: ecshop
+        MARIADB_USER: ecshop
+        MARIADB_PASSWORD: vs-db-ecshop
+        MARIADB_ROOT_PASSWORD: vs-root-ecshop
+  healthcheck:
+    http: { path: /robots.txt, status: 200 }
+    timeout: 180s
+
+states:
+  vulnerable:
+    seed:
+      - run: "sh /opt/vulnsuite/vs-seed.sh"
+    verify:
+      - exec:
+          run: "sh /opt/vulnsuite/vs-referer-probe.sh"
+          expect_exit: 0
+          stdout_matches: '^login-page: 200 sign-in-form\nunion-select: 200 database-account-returned\ntemplate-code: 200 php-evaluated\n$'
+          timeout: 120
+  patched:
+    overlay:
+      - { src: files/patched/ecshop-release.txt, dest: ecshop-release.txt }
+    seed:
+      - run: "sh /opt/vulnsuite/vs-seed.sh"
+    verify:
+      - exec:
+          run: "sh /opt/vulnsuite/vs-referer-probe.sh"
+          expect_exit: 0
+          stdout_matches: '^login-page: 200 sign-in-form\nunion-select: 200 nothing-returned\ntemplate-code: 200 not-evaluated\n$'
+          timeout: 120
