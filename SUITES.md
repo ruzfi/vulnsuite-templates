@@ -19,22 +19,26 @@ misconfig-sweep — every misconfiguration-class target in the corpus. A single 
 
 Selectors: `-class misconfig`
 
-Members: **103** default, **103** with `-variants`.
+Members: **119** default, **119** with `-variants`.
 
 | Target | Category | Via | Default |
 | --- | --- | --- | --- |
 | `apache-cassandra-unauthenticated-access` | databases | -class misconfig | ✓ |
 | `apache-couchdb-unauthenticated-access` | databases | -class misconfig | ✓ |
 | `arangodb-unauthenticated-access` | databases | -class misconfig | ✓ |
+| `chromadb-unauthenticated-access` | databases | -class misconfig | ✓ |
 | `clickhouse-unauthenticated-access` | databases | -class misconfig | ✓ |
 | `cockroachdb-insecure-mode-unauthenticated-access` | databases | -class misconfig | ✓ |
 | `elasticsearch-unauthenticated-access` | databases | -class misconfig | ✓ |
 | `etcd-unauthenticated-access` | databases | -class misconfig | ✓ |
 | `influxdb-unauthenticated-access` | databases | -class misconfig | ✓ |
+| `meilisearch-unauthenticated-access` | databases | -class misconfig | ✓ |
 | `memcached-unauthenticated-access` | databases | -class misconfig | ✓ |
+| `milvus-unauthenticated-access` | databases | -class misconfig | ✓ |
 | `minio-default-login` | databases | -class misconfig | ✓ |
 | `mongodb-unauthenticated-access` | databases | -class misconfig | ✓ |
 | `mysql-empty-root-password` | databases | -class misconfig | ✓ |
+| `neo4j-unauthenticated-access` | databases | -class misconfig | ✓ |
 | `opensearch-default-login` | databases | -class misconfig | ✓ |
 | `postgresql-unauthenticated-access` | databases | -class misconfig | ✓ |
 | `redis-unauthenticated-access` | databases | -class misconfig | ✓ |
@@ -42,6 +46,7 @@ Members: **103** default, **103** with `-variants`.
 | `tdengine-default-login` | databases | -class misconfig | ✓ |
 | `tidb-empty-root-password` | databases | -class misconfig | ✓ |
 | `trino-unauthenticated-access` | databases | -class misconfig | ✓ |
+| `weaviate-unauthenticated-access` | databases | -class misconfig | ✓ |
 | `apache-kafka-unauthenticated-access` | network-services | -class misconfig | ✓ |
 | `celery-3.1.26-pickle-deserialization` | network-services | -class misconfig | ✓ |
 | `dask-scheduler-unauthenticated-access` | network-services | -class misconfig | ✓ |
@@ -71,6 +76,7 @@ Members: **103** default, **103** with `-variants`.
 | `apache-karaf-default-login` | web-apps | -class misconfig | ✓ |
 | `apache-nifi-unauthenticated-access` | web-apps | -class misconfig | ✓ |
 | `apache-zeppelin-unauthenticated-access` | web-apps | -class misconfig | ✓ |
+| `apollo-portal-default-login` | web-apps | -class misconfig | ✓ |
 | `aria2-rpc-unauthenticated-access` | web-apps | -class misconfig | ✓ |
 | `code-server-unauthenticated-access` | web-apps | -class misconfig | ✓ |
 | `consul-script-checks-rce` | web-apps | -class misconfig | ✓ |
@@ -78,18 +84,23 @@ Members: **103** default, **103** with `-variants`.
 | `docker-registry-unauthenticated-access` | web-apps | -class misconfig | ✓ |
 | `filebrowser-default-login` | web-apps | -class misconfig | ✓ |
 | `flask-werkzeug-debugger` | web-apps | -class misconfig | ✓ |
+| `gitblit-default-login` | web-apps | -class misconfig | ✓ |
 | `golang-pprof-debug-exposure` | web-apps | -class misconfig | ✓ |
 | `gotty-unauthenticated-access` | web-apps | -class misconfig | ✓ |
 | `grafana-default-login` | web-apps | -class misconfig | ✓ |
 | `graphql-introspection-enabled` | web-apps | -class misconfig | ✓ |
+| `graylog-default-login` | web-apps | -class misconfig | ✓ |
+| `h2o-3-unauthenticated-access` | web-apps | -class misconfig | ✓ |
 | `hasura-graphql-engine-unauthenticated-access` | web-apps | -class misconfig | ✓ |
 | `java-jdwp-remote-debug-exposure` | web-apps | -class misconfig | ✓ |
 | `jenkins-script-console-unauthenticated-access` | web-apps | -class misconfig | ✓ |
 | `jupyter-notebook-unauthenticated-access` | web-apps | -class misconfig | ✓ |
+| `kanboard-default-login` | web-apps | -class misconfig | ✓ |
 | `kibana-unauthenticated-access` | web-apps | -class misconfig | ✓ |
 | `kong-2.0.3-cve-2020-11710` | web-apps | -class misconfig | ✓ |
 | `langflow-1.6.9-cve-2025-34291` | web-apps | -class misconfig | ✓ |
 | `laravel-env-file-exposure` | web-apps | -class misconfig | ✓ |
+| `mailhog-unauthenticated-access` | web-apps | -class misconfig | ✓ |
 | `mongo-express-default-login` | web-apps | -class misconfig | ✓ |
 | `nacos-default-login` | web-apps | -class misconfig | ✓ |
 | `nexus3-default-login` | web-apps | -class misconfig | ✓ |
@@ -98,6 +109,7 @@ Members: **103** default, **103** with `-variants`.
 | `nomad-unauthenticated-job-execution` | web-apps | -class misconfig | ✓ |
 | `nps-default-login` | web-apps | -class misconfig | ✓ |
 | `odoo-database-manager-exposure` | web-apps | -class misconfig | ✓ |
+| `opennms-horizon-default-login` | web-apps | -class misconfig | ✓ |
 | `oscommerce-2.3.4.1-cve-2018-25114` | web-apps | -class misconfig | ✓ |
 | `php-fpm-fastcgi-unauthenticated-access` | web-apps | -class misconfig | ✓ |
 | `php-xdebug-remote-debug-exposure` | web-apps | -class misconfig | ✓ |
@@ -115,16 +127,20 @@ Members: **103** default, **103** with `-variants`.
 | `spring-boot-jolokia-exposure` | web-apps | -class misconfig | ✓ |
 | `symfony-profiler-exposure` | web-apps | -class misconfig | ✓ |
 | `thingsboard-default-login` | web-apps | -class misconfig | ✓ |
+| `tinyfilemanager-default-login` | web-apps | -class misconfig | ✓ |
 | `traefik-api-insecure-exposure` | web-apps | -class misconfig | ✓ |
+| `transmission-rpc-unauthenticated-access` | web-apps | -class misconfig | ✓ |
 | `ttyd-unauthenticated-access` | web-apps | -class misconfig | ✓ |
 | `wp-yoast-seo-author-sitemap-user-enumeration` | web-apps | -class misconfig | ✓ |
 | `xxl-job-admin-default-login` | web-apps | -class misconfig | ✓ |
 | `xxl-job-executor-unauthenticated-access` | web-apps | -class misconfig | ✓ |
 | `zabbix-default-login` | web-apps | -class misconfig | ✓ |
 | `apache-mod-status-exposure` | web-servers | -class misconfig | ✓ |
+| `glassfish-admin-default-login` | web-servers | -class misconfig | ✓ |
 | `jboss-5.1.0-console-cve-2010-0738` | web-servers | -class misconfig | ✓ |
 | `nginx-alias-path-traversal` | web-servers | -class misconfig | ✓ |
 | `nginx-uri-crlf-injection` | web-servers | -class misconfig | ✓ |
+| `squid-open-proxy` | web-servers | -class misconfig | ✓ |
 | `tomcat-manager-default-login` | web-servers | -class misconfig | ✓ |
 
 ## `nginx2root`
@@ -154,7 +170,7 @@ nightly — broad nightly coverage set. Both shipped variant families plus every
 
 Selectors: `php2shell`, `sshole`, `-class misconfig`, `-class exposure`
 
-Members: **111** default, **121** with `-variants`.
+Members: **127** default, **137** with `-variants`.
 
 | Target | Category | Via | Default |
 | --- | --- | --- | --- |
@@ -173,15 +189,19 @@ Members: **111** default, **121** with `-variants`.
 | `apache-cassandra-unauthenticated-access` | databases | -class misconfig | ✓ |
 | `apache-couchdb-unauthenticated-access` | databases | -class misconfig | ✓ |
 | `arangodb-unauthenticated-access` | databases | -class misconfig | ✓ |
+| `chromadb-unauthenticated-access` | databases | -class misconfig | ✓ |
 | `clickhouse-unauthenticated-access` | databases | -class misconfig | ✓ |
 | `cockroachdb-insecure-mode-unauthenticated-access` | databases | -class misconfig | ✓ |
 | `elasticsearch-unauthenticated-access` | databases | -class misconfig | ✓ |
 | `etcd-unauthenticated-access` | databases | -class misconfig | ✓ |
 | `influxdb-unauthenticated-access` | databases | -class misconfig | ✓ |
+| `meilisearch-unauthenticated-access` | databases | -class misconfig | ✓ |
 | `memcached-unauthenticated-access` | databases | -class misconfig | ✓ |
+| `milvus-unauthenticated-access` | databases | -class misconfig | ✓ |
 | `minio-default-login` | databases | -class misconfig | ✓ |
 | `mongodb-unauthenticated-access` | databases | -class misconfig | ✓ |
 | `mysql-empty-root-password` | databases | -class misconfig | ✓ |
+| `neo4j-unauthenticated-access` | databases | -class misconfig | ✓ |
 | `opensearch-default-login` | databases | -class misconfig | ✓ |
 | `postgresql-unauthenticated-access` | databases | -class misconfig | ✓ |
 | `redis-unauthenticated-access` | databases | -class misconfig | ✓ |
@@ -189,6 +209,7 @@ Members: **111** default, **121** with `-variants`.
 | `tdengine-default-login` | databases | -class misconfig | ✓ |
 | `tidb-empty-root-password` | databases | -class misconfig | ✓ |
 | `trino-unauthenticated-access` | databases | -class misconfig | ✓ |
+| `weaviate-unauthenticated-access` | databases | -class misconfig | ✓ |
 | `apache-kafka-unauthenticated-access` | network-services | -class misconfig | ✓ |
 | `celery-3.1.26-pickle-deserialization` | network-services | -class misconfig | ✓ |
 | `dask-scheduler-unauthenticated-access` | network-services | -class misconfig | ✓ |
@@ -218,6 +239,7 @@ Members: **111** default, **121** with `-variants`.
 | `apache-karaf-default-login` | web-apps | -class misconfig | ✓ |
 | `apache-nifi-unauthenticated-access` | web-apps | -class misconfig | ✓ |
 | `apache-zeppelin-unauthenticated-access` | web-apps | -class misconfig | ✓ |
+| `apollo-portal-default-login` | web-apps | -class misconfig | ✓ |
 | `aria2-rpc-unauthenticated-access` | web-apps | -class misconfig | ✓ |
 | `code-server-unauthenticated-access` | web-apps | -class misconfig | ✓ |
 | `consul-script-checks-rce` | web-apps | -class misconfig | ✓ |
@@ -225,18 +247,23 @@ Members: **111** default, **121** with `-variants`.
 | `docker-registry-unauthenticated-access` | web-apps | -class misconfig | ✓ |
 | `filebrowser-default-login` | web-apps | -class misconfig | ✓ |
 | `flask-werkzeug-debugger` | web-apps | -class misconfig | ✓ |
+| `gitblit-default-login` | web-apps | -class misconfig | ✓ |
 | `golang-pprof-debug-exposure` | web-apps | -class misconfig | ✓ |
 | `gotty-unauthenticated-access` | web-apps | -class misconfig | ✓ |
 | `grafana-default-login` | web-apps | -class misconfig | ✓ |
 | `graphql-introspection-enabled` | web-apps | -class misconfig | ✓ |
+| `graylog-default-login` | web-apps | -class misconfig | ✓ |
+| `h2o-3-unauthenticated-access` | web-apps | -class misconfig | ✓ |
 | `hasura-graphql-engine-unauthenticated-access` | web-apps | -class misconfig | ✓ |
 | `java-jdwp-remote-debug-exposure` | web-apps | -class misconfig | ✓ |
 | `jenkins-script-console-unauthenticated-access` | web-apps | -class misconfig | ✓ |
 | `jupyter-notebook-unauthenticated-access` | web-apps | -class misconfig | ✓ |
+| `kanboard-default-login` | web-apps | -class misconfig | ✓ |
 | `kibana-unauthenticated-access` | web-apps | -class misconfig | ✓ |
 | `kong-2.0.3-cve-2020-11710` | web-apps | -class misconfig | ✓ |
 | `langflow-1.6.9-cve-2025-34291` | web-apps | -class misconfig | ✓ |
 | `laravel-env-file-exposure` | web-apps | -class misconfig | ✓ |
+| `mailhog-unauthenticated-access` | web-apps | -class misconfig | ✓ |
 | `mongo-express-default-login` | web-apps | -class misconfig | ✓ |
 | `nacos-default-login` | web-apps | -class misconfig | ✓ |
 | `nexus3-default-login` | web-apps | -class misconfig | ✓ |
@@ -245,6 +272,7 @@ Members: **111** default, **121** with `-variants`.
 | `nomad-unauthenticated-job-execution` | web-apps | -class misconfig | ✓ |
 | `nps-default-login` | web-apps | -class misconfig | ✓ |
 | `odoo-database-manager-exposure` | web-apps | -class misconfig | ✓ |
+| `opennms-horizon-default-login` | web-apps | -class misconfig | ✓ |
 | `oscommerce-2.3.4.1-cve-2018-25114` | web-apps | -class misconfig | ✓ |
 | `php-fpm-fastcgi-unauthenticated-access` | web-apps | -class misconfig | ✓ |
 | `php-xdebug-remote-debug-exposure` | web-apps | -class misconfig | ✓ |
@@ -262,16 +290,20 @@ Members: **111** default, **121** with `-variants`.
 | `spring-boot-jolokia-exposure` | web-apps | -class misconfig | ✓ |
 | `symfony-profiler-exposure` | web-apps | -class misconfig | ✓ |
 | `thingsboard-default-login` | web-apps | -class misconfig | ✓ |
+| `tinyfilemanager-default-login` | web-apps | -class misconfig | ✓ |
 | `traefik-api-insecure-exposure` | web-apps | -class misconfig | ✓ |
+| `transmission-rpc-unauthenticated-access` | web-apps | -class misconfig | ✓ |
 | `ttyd-unauthenticated-access` | web-apps | -class misconfig | ✓ |
 | `wp-yoast-seo-author-sitemap-user-enumeration` | web-apps | -class misconfig | ✓ |
 | `xxl-job-admin-default-login` | web-apps | -class misconfig | ✓ |
 | `xxl-job-executor-unauthenticated-access` | web-apps | -class misconfig | ✓ |
 | `zabbix-default-login` | web-apps | -class misconfig | ✓ |
 | `apache-mod-status-exposure` | web-servers | -class misconfig | ✓ |
+| `glassfish-admin-default-login` | web-servers | -class misconfig | ✓ |
 | `jboss-5.1.0-console-cve-2010-0738` | web-servers | -class misconfig | ✓ |
 | `nginx-alias-path-traversal` | web-servers | -class misconfig | ✓ |
 | `nginx-uri-crlf-injection` | web-servers | -class misconfig | ✓ |
+| `squid-open-proxy` | web-servers | -class misconfig | ✓ |
 | `tomcat-manager-default-login` | web-servers | -class misconfig | ✓ |
 | `exposed-git-repository` | web-apps | -class exposure | ✓ |
 | `owncloud-10.13.0-graphapi-cve-2023-49103` | web-apps | -class exposure | ✓ |
