@@ -39,15 +39,17 @@ jobs:
     steps:
       - name: mint a short-lived App token (distinct actor; triggers validate.yml)
         id: app-token
-        uses: actions/create-github-app-token@v3
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ vars.KEV_SYNC_APP_ID }}
           private-key: ${{ secrets.KEV_SYNC_APP_KEY }}
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
-      - run: pip install pyyaml
+      - run: pip install pyyaml==6.0.5
       - name: refresh the KEV CVE snapshot from CISA
         run: python3 scripts/fetch_kev.py
       - name: regenerate CATALOG with the updated KEV column
@@ -59,7 +61,7 @@ jobs:
           echo "ver=${ver:-unknown}" >> "$GITHUB_OUTPUT"
       - name: open or update the KEV sync PR
         id: cpr
-        uses: peter-evans/create-pull-request@v8
+        uses: peter-evans/create-pull-request@e5b5aa8e18f676760a46ca8f5678522165749f77 # v8.1.5
         with:
           token: ${{ steps.app-token.outputs.token }}
           branch: chore/cisa-kev-sync
